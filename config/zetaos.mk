@@ -14,3 +14,13 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # so this wins over Lineage's bootanimation.zip without a conflict.
 PRODUCT_COPY_FILES += \
     vendor/zetaos/bootanimation/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip
+
+# Fonts: Space Grotesk (headlines) + Inter (body), OFL licensed
+PRODUCT_COPY_FILES += \
+    vendor/zetaos/fonts/fonts_customization.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/fonts_customization.xml \
+    vendor/zetaos/fonts/SpaceGrotesk-Regular.ttf:$(TARGET_COPY_OUT_PRODUCT)/fonts/SpaceGrotesk-Regular.ttf \
+    vendor/zetaos/fonts/SpaceGrotesk-Medium.ttf:$(TARGET_COPY_OUT_PRODUCT)/fonts/SpaceGrotesk-Medium.ttf \
+    vendor/zetaos/fonts/SpaceGrotesk-Bold.ttf:$(TARGET_COPY_OUT_PRODUCT)/fonts/SpaceGrotesk-Bold.ttf \
+    vendor/zetaos/fonts/Inter-Regular.otf:$(TARGET_COPY_OUT_PRODUCT)/fonts/Inter-Regular.otf \
+    vendor/zetaos/fonts/Inter-Medium.otf:$(TARGET_COPY_OUT_PRODUCT)/fonts/Inter-Medium.otf \
+    vendor/zetaos/fonts/Inter-Bold.otf:$(TARGET_COPY_OUT_PRODUCT)/fonts/Inter-Bold.otf

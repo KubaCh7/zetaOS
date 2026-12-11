@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="lineage_version">Wersja zetaOS</string>
+    <string name="lineage_api_level">Poziom API zetaOS</string>
+    <string name="lineage_updates">Aktualizacje zetaOS</string>
+    <string name="lineageos_system_label">System zetaOS</string>
 </resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fonts-modification version="1">
+    <family customizationType="new-named-family" name="zeta-headline">
+        <font weight="400" style="normal">SpaceGrotesk-Regular.ttf</font>
+        <font weight="500" style="normal">SpaceGrotesk-Medium.ttf</font>
+        <font weight="700" style="normal">SpaceGrotesk-Bold.ttf</font>
+    </family>
+    <family customizationType="new-named-family" name="zeta-headline-medium">
+        <font weight="500" style="normal">SpaceGrotesk-Medium.ttf</font>
+    </family>
+    <family customizationType="new-named-family" name="zeta-body">
+        <font weight="400" style="normal">Inter-Regular.otf</font>
+        <font weight="500" style="normal">Inter-Medium.otf</font>
+        <font weight="700" style="normal">Inter-Bold.otf</font>
+    </family>
+    <family customizationType="new-named-family" name="zeta-body-medium">
+        <font weight="500" style="normal">Inter-Medium.otf</font>
+    </family>
+</fonts-modification>
