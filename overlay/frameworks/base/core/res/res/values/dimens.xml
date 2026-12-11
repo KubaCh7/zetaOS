@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Software rounded screen corners -->
+    <dimen name="rounded_corner_radius">40px</dimen>
+    <dimen name="rounded_corner_radius_top">40px</dimen>
+    <dimen name="rounded_corner_radius_bottom">40px</dimen>
+</resources>

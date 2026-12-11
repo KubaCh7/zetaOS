@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gesture navigation by default (0 = 3 buttons, 1 = 2 buttons, 2 = gestures) -->
+    <integer name="config_navBarInteractionMode">2</integer>
+</resources>
