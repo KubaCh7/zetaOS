@@ -63,6 +63,11 @@ public class HomeActivity extends Activity {
 
     private FrameLayout root;
     private LinearLayout home;
+    private Pager pager;
+    private LinearLayout dots;
+    /** Extra home pages after the first: each a list of "package/activity". */
+    private final List<List<String>> pages = new ArrayList<>();
+    private static final int PAGE_SIZE = 20; // 4 x 5
     private LinearLayout card;
     private FrameLayout drawer;
     private GridView drawerGrid;
@@ -159,6 +164,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (drawer.getVisibility() != View.VISIBLE && pager != null) pager.goTo(0, true);
         closeDrawer();
     }
 
@@ -183,12 +189,20 @@ public class HomeActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
 
+        LinearLayout first = new LinearLayout(this);
+        first.setOrientation(LinearLayout.VERTICAL);
+        pager = new Pager(this);
+        pager.addView(first);
+        pager.setListener(p -> updateDots());
+        col.addView(pager, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
         card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Ui.glass(Ui.GLASS, 30));
         card.setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(18));
         card.setOnClickListener(v -> launchSlot(slots()[3]));
-        col.addView(card);
+        first.addView(card);
 
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(4);
@@ -204,9 +218,16 @@ public class HomeActivity extends Activity {
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         glp.topMargin = Ui.u(28);
-        col.addView(grid, glp);
+        first.addView(grid, glp);
 
-        col.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        // Page dots, shown once there is more than one page.
+        dots = new LinearLayout(this);
+        dots.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams dotsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.u(18));
+        dotsLp.bottomMargin = Ui.u(6);
+        col.addView(dots, dotsLp);
+        rebuildPages();
 
         // Search pill
         LinearLayout pill = new LinearLayout(this);
@@ -541,14 +562,165 @@ public class HomeActivity extends Activity {
             closeDrawer();
         });
         drawerGrid.setOnItemLongClickListener((parent, v, pos, id) -> {
-            start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", adapter.getItem(pos).pkg, null)));
+            App a = adapter.getItem(pos);
+            android.widget.PopupMenu m = new android.widget.PopupMenu(this, v);
+            m.getMenu().add(0, 1, 0, L.t("Dodaj do ekranu głównego", "Add to home screen"));
+            m.getMenu().add(0, 2, 1, L.t("Informacje o aplikacji", "App info"));
+            m.setOnMenuItemClickListener(item -> {
+                if (item.getItemId() == 1) addToHome(a.launch.getComponent().flattenToString());
+                else appInfo(a.pkg);
+                return true;
+            });
+            m.show();
             return true;
         });
         col.addView(drawerGrid, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         d.addView(col, match());
         return d;
+    }
+
+    // ---------------------------------------------------------------- pages
+
+    private void appInfo(String pkg) {
+        start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", pkg, null)));
+    }
+
+    private void loadPages() {
+        pages.clear();
+        String raw = getSharedPreferences("home", MODE_PRIVATE).getString("pages", "[]");
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONArray pg = arr.getJSONArray(i);
+                List<String> list = new ArrayList<>();
+                for (int j = 0; j < pg.length(); j++) list.add(pg.getString(j));
+                if (!list.isEmpty()) pages.add(list);
+            }
+        } catch (org.json.JSONException ignored) { }
+    }
+
+    private void savePages() {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        for (List<String> pg : pages) {
+            if (pg.isEmpty()) continue;
+            org.json.JSONArray a = new org.json.JSONArray();
+            for (String c : pg) a.put(c);
+            arr.put(a);
+        }
+        getSharedPreferences("home", MODE_PRIVATE).edit().putString("pages", arr.toString()).apply();
+    }
+
+    /** Adds an app to the last page, or starts a new page when that one is full. */
+    private void addToHome(String component) {
+        for (List<String> pg : pages) if (pg.contains(component)) {
+            android.widget.Toast.makeText(this, L.t("Już jest na ekranie", "Already on home"),
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (pages.isEmpty() || pages.get(pages.size() - 1).size() >= PAGE_SIZE) {
+            pages.add(new ArrayList<>());
+        }
+        pages.get(pages.size() - 1).add(component);
+        savePages();
+        rebuildPages();
+        closeDrawer();
+        pager.post(() -> pager.goTo(pages.size(), true));
+    }
+
+    private void removeFromHome(String component) {
+        for (List<String> pg : pages) pg.remove(component);
+        savePages();
+        loadPages(); // drops empty pages
+        rebuildPages();
+    }
+
+    private void rebuildPages() {
+        if (pages.isEmpty()) loadPages();
+        while (pager.getChildCount() > 1) pager.removeViewAt(1);
+        for (List<String> pg : pages) pager.addView(buildPage(pg));
+        if (pager.page() >= pager.getChildCount()) pager.goTo(pager.getChildCount() - 1, false);
+        updateDots();
+    }
+
+    private View buildPage(List<String> comps) {
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(4);
+        PackageManager pm = getPackageManager();
+        int i = 0;
+        for (String comp : comps) {
+            android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(comp);
+            if (cn == null) continue;
+            android.graphics.drawable.Drawable icon = null;
+            String label = null;
+            for (App a : allApps) if (comp.equals(a.launch.getComponent().flattenToString())) {
+                icon = a.icon; label = a.label;
+            }
+            try {
+                if (icon == null) icon = pm.getActivityIcon(cn);
+                if (label == null) label = pm.getActivityInfo(cn, 0).loadLabel(pm).toString();
+            } catch (PackageManager.NameNotFoundException e) {
+                continue; // uninstalled
+            }
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            ImageView iv = new ImageView(this);
+            iv.setImageDrawable(icon);
+            cell.addView(iv, new LinearLayout.LayoutParams(Ui.u(58), Ui.u(58)));
+            TextView t = Ui.text(this, label, 12, Color.WHITE, Ui.medium());
+            t.setShadowLayer(Ui.uf(2), 0, Ui.uf(1), 0x66000000);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tl.topMargin = Ui.u(7);
+            cell.addView(t, tl);
+            final Intent launch = new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn);
+            cell.setOnClickListener(v -> start(launch));
+            cell.setOnLongClickListener(v -> {
+                android.widget.PopupMenu m = new android.widget.PopupMenu(this, v);
+                m.getMenu().add(0, 1, 0, L.t("Usuń z ekranu głównego", "Remove from home"));
+                m.getMenu().add(0, 2, 1, L.t("Informacje o aplikacji", "App info"));
+                m.setOnMenuItemClickListener(item -> {
+                    if (item.getItemId() == 1) removeFromHome(comp);
+                    else appInfo(cn.getPackageName());
+                    return true;
+                });
+                m.show();
+                return true;
+            });
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
+                    GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1f));
+            lp.width = 0;
+            lp.topMargin = i >= 4 ? Ui.u(22) : 0;
+            grid.addView(cell, lp);
+            i++;
+        }
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.addView(grid, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return wrap;
+    }
+
+    private void updateDots() {
+        if (dots == null || pager == null) return;
+        dots.removeAllViews();
+        int n = pager.getChildCount();
+        dots.setVisibility(n > 1 ? View.VISIBLE : View.INVISIBLE);
+        for (int i = 0; i < n; i++) {
+            View d = new View(this);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(i == pager.page() ? Color.WHITE : 0x66FFFFFF);
+            d.setBackground(g);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.u(7), Ui.u(7));
+            lp.leftMargin = lp.rightMargin = Ui.u(4);
+            dots.addView(d, lp);
+        }
     }
 
     /** One launcher entry, read once and kept, so opening the drawer costs nothing. */
@@ -588,6 +760,7 @@ public class HomeActivity extends Activity {
             runOnUiThread(() -> {
                 allApps.clear();
                 allApps.addAll(list);
+                if (pager != null) rebuildPages();
                 adapter.filter(search == null ? "" : search.getText().toString());
             });
         }, "zeta-apps").start();
