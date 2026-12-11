@@ -1,0 +1,8 @@
+// Gold accent from the Figma drop designs, switched on and off by the
+// "Styl systemu" setting (Settings > Kropla).
+runtime_resource_overlay {
+    name: "ZetaGoldAccent",
+    certificate: "platform",
+    product_specific: true,
+    sdk_version: "current",
+}

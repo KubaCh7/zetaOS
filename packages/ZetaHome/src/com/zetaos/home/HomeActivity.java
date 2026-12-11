@@ -72,13 +72,14 @@ public class HomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Ui.readAccent(this);
         Ui.init(this);
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
 
         root = new FrameLayout(this);
-        root.addView(new BackgroundView(this), match());
+        // Figma: the home screen is the wallpaper itself, nothing painted over it.
         home = buildHome();
         root.addView(home, match());
         drawer = buildDrawer();

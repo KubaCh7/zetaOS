@@ -124,6 +124,7 @@ public class DropService extends Service
             Log.w(TAG, "No media access, music in the drop is off", e);
         }
         allowNotificationAccess();
+        Prefs.applySystemStyle(this, Prefs.mode(prefs));
         handler.post(tick);
     }
 
@@ -149,7 +150,10 @@ public class DropService extends Service
     public IBinder onBind(Intent intent) { return null; }
 
     @Override
-    public void onSharedPreferenceChanged(SharedPreferences p, String key) { render(); }
+    public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+        if (Prefs.MODE.equals(key)) Prefs.applySystemStyle(this, Prefs.mode(p));
+        render();
+    }
 
     /** A platform-signed app may switch on its own notification listener. */
     private void allowNotificationAccess() {
@@ -487,8 +491,7 @@ public class DropService extends Service
             s.kind = DropView.Kind.REST;
         }
         s.scale = Prefs.scale(prefs);
-        s.accent = Prefs.color(prefs, s.kind);
-        s.goldFill = "gold".equals(Prefs.mode(prefs));
+        s.palette = DropView.Palette.of(Prefs.mode(prefs));
         view.show(s);
         setTouchable(s.kind == DropView.Kind.MUSIC_CARD || s.kind == DropView.Kind.CALL
                 || s.kind == DropView.Kind.NOTIFICATION);

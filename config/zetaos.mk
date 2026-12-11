@@ -28,6 +28,7 @@ PRODUCT_COPY_FILES += \
 # Kropla (the drop): activity pill at the top of the screen
 PRODUCT_PACKAGES += \
     ZetaDrop \
+    ZetaGoldAccent \
     ZetaHome
 
 # Calendar access for the home screen, granted on first boot

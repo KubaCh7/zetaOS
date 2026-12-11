@@ -45,10 +45,11 @@ public class SettingsActivity extends Activity {
 
         addSwitch("Kropla na górze", Prefs.ENABLED);
 
-        header("Kolory");
+        header("Styl systemu");
         addChoice(Prefs.MODE, "gold",
-                new String[] {"gold", "system", "white"},
-                new String[] {"Złote", "Systemowe (jak w iPhonie)", "Białe"});
+                new String[] {"gold", "black", "color"},
+                new String[] {"Złoty (wszystko złote)", "Czarny ze złotem (czerwony i zielony przy połączeniach)",
+                        "Kolorowy (kolory systemowe, jak w iPhonie)"});
 
         header("Aktywności");
         addSwitch("Ładowanie", Prefs.ACT_CHARGE);

@@ -44,16 +44,64 @@ public class DropView extends View {
         Bitmap cover;            // album art
         Drawable icon;           // app icon for notifications
         String initials = "";
-        int accent = Prefs.GOLD;
-        boolean goldFill = true; // gold gradient fills, or flat accent
+        Palette palette = Palette.GOLD;
         float scale = 1f;
 
         State copy() {
             State s = new State();
             s.kind = kind; s.title = title; s.subtitle = subtitle; s.time = time;
             s.progress = progress; s.level = level; s.cover = cover; s.icon = icon;
-            s.initials = initials; s.accent = accent; s.goldFill = goldFill; s.scale = scale;
+            s.initials = initials; s.palette = palette; s.scale = scale;
             return s;
+        }
+    }
+
+    /**
+     * Colors of one Figma row: "Złota kropla", "Czarna kropla" or "Kolorowa kropla".
+     * Pairs are horizontal gradients, left to right.
+     */
+    static final class Palette {
+        int bars, ring, progress, padlock, twoTime;
+        int[] cover, avatar, notif, charge, answer;
+        int coverBars, initials, notifGlyph, chargeText;
+        int declineBg, declineRing, declineIcon, answerIcon;
+
+        private static final int G = 0xFFF2D18F;              // flat gold
+        private static final int[] GRAD = {0xFFF0D79E, 0xFFA8844F};
+        private static final int INK = 0xFF1F170A;            // dark text on gold
+        private static final int RED = 0xFFFF453A, GREEN = 0xFF33D64A;
+
+        static final Palette GOLD = new Palette(), BLACK = new Palette(), COLOR = new Palette();
+        static {
+            for (Palette p : new Palette[] {GOLD, BLACK}) {
+                p.bars = G; p.ring = G; p.progress = G;
+                p.cover = GRAD; p.coverBars = INK;
+                p.avatar = GRAD; p.initials = INK;
+                p.notif = GRAD; p.notifGlyph = INK;
+                p.charge = GRAD; p.chargeText = INK;
+            }
+            GOLD.padlock = G; GOLD.twoTime = G;
+            GOLD.declineBg = 0xFF3A2C16; GOLD.declineRing = 0xFFA88F5F; GOLD.declineIcon = G;
+            GOLD.answer = GRAD; GOLD.answerIcon = 0xFF1E160A;
+
+            BLACK.padlock = 0xFFFFFFFF; BLACK.twoTime = 0xFFFFFFFF;
+            BLACK.declineBg = RED; BLACK.declineIcon = 0xFFFFFFFF;
+            BLACK.answer = new int[] {GREEN, GREEN}; BLACK.answerIcon = 0xFFFFFFFF;
+
+            COLOR.bars = 0xFFFFFFFF; COLOR.ring = 0xFFFF9F0A; COLOR.progress = 0xFFFFFFFF;
+            COLOR.cover = new int[] {0xFFE93C72, 0xFF7457D4}; COLOR.coverBars = 0xFFFFFFFF;
+            COLOR.avatar = new int[] {0xFF9A9A9E, 0xFF6C6C70}; COLOR.initials = 0xFFFFFFFF;
+            COLOR.notif = new int[] {0xFF4FBFFB, 0xFF158DFF}; COLOR.notifGlyph = 0xFFFFFFFF;
+            COLOR.charge = new int[] {0xFF30D158, 0xFF30D158}; COLOR.chargeText = 0xFF000000;
+            COLOR.padlock = 0xFF30D158; COLOR.twoTime = 0xFFFF9F0A;
+            COLOR.declineBg = RED; COLOR.declineIcon = 0xFFFFFFFF;
+            COLOR.answer = new int[] {GREEN, GREEN}; COLOR.answerIcon = 0xFFFFFFFF;
+        }
+
+        static Palette of(String mode) {
+            if ("color".equals(mode)) return COLOR;
+            if ("black".equals(mode)) return BLACK;
+            return GOLD;
         }
     }
 
@@ -334,16 +382,16 @@ public class DropView extends View {
         return (color & 0x00FFFFFF) | (a << 24);
     }
 
-    /** Gold gradient (or flat accent) across a box, as on the Figma covers. */
-    private Shader goldShader(float l, float t, float rr, float b) {
-        if (!shown.goldFill) return null;
-        return new LinearGradient(l, t, rr, b, 0xFFF4DEA8, 0xFFB98C47, Shader.TileMode.CLAMP);
-    }
-
-    private void prepFill(float l, float t, float rr, float b) {
-        Shader sh = goldShader(l, t, rr, b);
-        fill.setShader(sh);
-        fill.setColor(sh != null ? 0xFFFFFFFF : shown.accent);
+    /** Fills the current rect r with a left-to-right gradient, as in the Figma rows. */
+    private void prepFill(int[] colors) {
+        if (colors[0] == colors[1]) {
+            fill.setShader(null);
+            fill.setColor(alpha(colors[0]));
+            return;
+        }
+        fill.setShader(new LinearGradient(r.left, 0, r.right, 0, colors[0], colors[1],
+                Shader.TileMode.CLAMP));
+        fill.setColor(0xFFFFFFFF);
         fill.setAlpha(Math.round(255 * contentAlpha));
     }
 
@@ -351,14 +399,14 @@ public class DropView extends View {
         State s = shown;
         switch (s.kind) {
             case MUSIC:
-                bars(c, 240, 78, 3, 6, new float[] {8, 16, 11, 14}, s.accent, true);
+                bars(c, 240, 78, 3, 6, new float[] {8, 16, 11, 14}, s.palette.bars, true);
                 break;
             case UNLOCK:
-                padlock(c, 240, 61);
+                padlock(c, 240, 61, s.palette.padlock);
                 break;
             case TWO:
-                bars(c, 186, 74, 3, 6.5f, new float[] {10, 20, 14, 17}, s.accent, true);
-                label(c, s.time, 294, 74, 15, 0xFFFFFFFF, semi, Paint.Align.CENTER);
+                bars(c, 186, 74, 3, 6.5f, new float[] {10, 20, 14, 17}, s.palette.bars, true);
+                label(c, s.time, 294, 74, 15, s.palette.twoTime, semi, Paint.Align.CENTER);
                 break;
             case TIMER:
                 ring(c, 240, 104, 34, s.progress);
@@ -422,13 +470,10 @@ public class DropView extends View {
     private void ring(Canvas c, float cx, float cy, float rad, float progress) {
         stroke.setStrokeWidth(u(4));
         stroke.setShader(null);
-        stroke.setColor(alpha(0xFF2E2E30));
+        stroke.setColor(alpha(0xFF2A2A2B));
         r.set(x(cx - rad), y(cy - rad), x(cx + rad), y(cy + rad));
         c.drawOval(r, stroke);
-        Shader sh = goldShader(r.left, r.top, r.right, r.bottom);
-        stroke.setShader(sh);
-        stroke.setColor(sh != null ? 0xFFFFFFFF : shown.accent);
-        stroke.setAlpha(Math.round(255 * contentAlpha));
+        stroke.setColor(alpha(shown.palette.ring));
         c.drawArc(r, -90, 360f * Math.max(0f, Math.min(1f, progress)), false, stroke);
         stroke.setShader(null);
     }
@@ -457,14 +502,15 @@ public class DropView extends View {
             fill.setShader(null);
             fill.setColor(alpha(0xFFFF453A));
         } else {
-            prepFill(r.left, r.top, r.right, r.bottom);
+            prepFill(s.palette.charge);
         }
         c.drawPath(path, fill);
         c.restore();
         fill.setShader(null);
-        bolt(c, 240, 83, s.kind == Kind.LOW ? 0xFFFF453A : (s.goldFill ? 0xFFE9C987 : s.accent));
+        bolt(c, 240, 83, 0xFFFFFFFF);
         boolean onFill = level > 0.42f;
-        label(c, s.title, 240, 113, 16, onFill ? 0xFF2A2110 : 0xFFFFFFFF, bold, Paint.Align.CENTER);
+        int ink = s.kind == Kind.LOW ? 0xFFFFFFFF : s.palette.chargeText;
+        label(c, s.title, 240, 113, 16, onFill ? ink : 0xFFFFFFFF, bold, Paint.Align.CENTER);
         postInvalidateOnAnimation();
     }
 
@@ -483,8 +529,8 @@ public class DropView extends View {
         c.drawPath(path, fill);
     }
 
-    private void padlock(Canvas c, float cx, float cy) {
-        int white = alpha(0xFFFFFFFF);
+    private void padlock(Canvas c, float cx, float cy, int color) {
+        int white = alpha(color);
         fill.setShader(null);
         fill.setColor(white);
         r.set(x(cx - 9), y(cy - 1), x(cx + 9), y(cy + 12));
@@ -515,20 +561,20 @@ public class DropView extends View {
             c.drawBitmap(s.cover, null, r, fill);
             c.restore();
         } else {
-            prepFill(r.left, r.top, r.right, r.bottom);
+            prepFill(s.palette.cover);
             c.drawRoundRect(r, u(18), u(18), fill);
-            bars(c, 85, 86, 4, 8, new float[] {15, 30, 21, 26}, 0xFF17130C, true);
+            bars(c, 85, 86, 4, 8, new float[] {15, 30, 21, 26}, s.palette.coverBars, true);
         }
         textAt(c, s.title, 143, 70, 19, 0xFFFFFFFF, semi, 240);
         textAt(c, s.subtitle, 143, 91, 13, 0x99FFFFFF, regular, 240);
         fill.setShader(null);
-        fill.setColor(alpha(0xFF3A3A3C));
+        fill.setColor(alpha(0xFF323233));
         r.set(x(143), y(112), x(383), y(116));
         c.drawRoundRect(r, u(2), u(2), fill);
         float p = Math.max(0f, Math.min(1f, s.progress));
         if (p > 0f) {
             r.set(x(143), y(112), x(143 + 240 * p), y(116));
-            fill.setColor(alpha(s.goldFill ? 0xFFE9C987 : s.accent));
+            fill.setColor(alpha(s.palette.progress));
             c.drawRoundRect(r, u(2), u(2), fill);
         }
         textAt(c, s.time, 395, 118, 12, 0x99FFFFFF, regular, 40);
@@ -536,18 +582,26 @@ public class DropView extends View {
 
     private void callCard(Canvas c, State s) {
         r.set(x(47), y(44), x(111), y(108));
-        prepFill(r.left, r.top, r.right, r.bottom);
+        prepFill(s.palette.avatar);
         c.drawOval(r, fill);
-        label(c, s.initials, 79, 76, 22, 0xFF2A2110, bold, Paint.Align.CENTER);
+        label(c, s.initials, 79, 76, 22, s.palette.initials, bold, Paint.Align.CENTER);
         textAt(c, s.title, 127, 70, 19, 0xFFFFFFFF, semi, 180);
         textAt(c, s.subtitle, 127, 91, 13, 0x99FFFFFF, regular, 180);
+        Palette p = s.palette;
         fill.setShader(null);
-        fill.setColor(alpha(0xFFFF453A));
+        fill.setColor(alpha(p.declineBg));
         c.drawCircle(x(349), y(76), u(26), fill);
-        fill.setColor(alpha(0xFF30D158));
-        c.drawCircle(x(413), y(76), u(26), fill);
         stroke.setShader(null);
-        stroke.setColor(alpha(0xFFFFFFFF));
+        if (p.declineRing != 0) {
+            stroke.setColor(alpha(p.declineRing));
+            stroke.setStrokeWidth(u(1.5f));
+            c.drawCircle(x(349), y(76), u(25.25f), stroke);
+        }
+        r.set(x(387), y(50), x(439), y(102));
+        prepFill(p.answer);
+        c.drawOval(r, fill);
+        fill.setShader(null);
+        stroke.setColor(alpha(p.declineIcon));
         stroke.setStrokeWidth(u(2.6f));
         c.drawLine(x(343), y(70), x(355), y(82), stroke);
         c.drawLine(x(355), y(70), x(343), y(82), stroke);
@@ -565,7 +619,7 @@ public class DropView extends View {
         path.quadTo(x(406), y(84), x(404.5f), y(70));
         path.quadTo(x(404.5f), y(68), x(406), y(68));
         path.close();
-        fill.setColor(alpha(0xFFFFFFFF));
+        fill.setColor(alpha(p.answerIcon));
         c.drawPath(path, fill);
     }
 
@@ -581,9 +635,9 @@ public class DropView extends View {
             s.icon.setAlpha(Math.round(255 * contentAlpha));
             s.icon.draw(c);
         } else {
-            prepFill(r.left, r.top, r.right, r.bottom);
+            prepFill(s.palette.notif);
             c.drawRoundRect(r, u(14), u(14), fill);
-            label(c, "ζ", 74, 72, 30, 0xFF2A2110, bold, Paint.Align.CENTER);
+            label(c, "ζ", 74, 72, 30, s.palette.notifGlyph, bold, Paint.Align.CENTER);
         }
         textAt(c, s.title, 121, 63, 16, 0xFFFFFFFF, semi, 250);
         text.setTypeface(regular);

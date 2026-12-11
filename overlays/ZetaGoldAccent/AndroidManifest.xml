@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.android.theme.color.zetagold">
+    <overlay
+        android:targetPackage="android"
+        android:category="android.theme.customization.accent_color"
+        android:priority="1" />
+    <application android:label="zetaOS Gold" android:hasCode="false" />
+</manifest>

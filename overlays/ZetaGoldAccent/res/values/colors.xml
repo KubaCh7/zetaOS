@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gold from the Figma rows. Darker shade on light theme for contrast. -->
+    <color name="accent_device_default_dark">#FFF2D18F</color>
+    <color name="accent_device_default_light">#FF8A6420</color>
+</resources>

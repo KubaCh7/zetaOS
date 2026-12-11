@@ -10,7 +10,15 @@ import android.widget.TextView;
 /** Sizes, fonts and shapes shared by the home screen. Sizes are in mockup px (390 wide). */
 final class Ui {
     static final int BG = 0xFF07080B;
-    static final int ACCENT = 0xFFE9C987;
+    /** System accent: gold or the normal one, from Settings > Kropla > Styl systemu. */
+    static int ACCENT = 0xFFF2D18F;
+
+    static void readAccent(android.content.Context c) {
+        android.content.res.TypedArray a =
+                c.obtainStyledAttributes(new int[] {android.R.attr.colorAccent});
+        ACCENT = a.getColor(0, ACCENT);
+        a.recycle();
+    }
     static final int TEXT_DIM = 0xA6FFFFFF;      // rgba(255,255,255,0.65)
     static final int GLASS = 0x6B161820;         // rgba(22,24,32,0.42)
     static final int GLASS_DOCK = 0x61161820;    // rgba(22,24,32,0.38)
