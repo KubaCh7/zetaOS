@@ -27,4 +27,5 @@ PRODUCT_COPY_FILES += \
 
 # Kropla (the drop): activity pill at the top of the screen
 PRODUCT_PACKAGES += \
-    ZetaDrop
+    ZetaDrop \
+    ZetaHome

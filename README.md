@@ -49,3 +49,14 @@ adb install prebuilt/ZetaDrop.apk
 
 This works only because the ROM uses the public AOSP test keys. With your
 own release keys the prebuilt APK will not get its permissions.
+
+## Ekran główny (ZetaHome)
+
+`packages/ZetaHome`: home screen 1:1 with the mockup (glow background,
+calendar card, 8 mockup icons, search pill, glass dock, app drawer on swipe up).
+Try it without reflashing:
+
+```bash
+adb install prebuilt/ZetaHome.apk
+adb shell cmd package set-home-activity com.zetaos.home/.HomeActivity
+```
