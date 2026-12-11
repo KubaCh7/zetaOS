@@ -3,6 +3,8 @@ package com.zetaos.home;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -26,10 +28,10 @@ import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.GridView;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.text.Collator;
@@ -63,9 +65,8 @@ public class HomeActivity extends Activity {
     private LinearLayout home;
     private LinearLayout card;
     private FrameLayout drawer;
-    private GridLayout drawerGrid;
+    private GridView drawerGrid;
     private EditText search;
-    private final List<ResolveInfo> allApps = new ArrayList<>();
     private GestureDetector gestures;
     private boolean askedCalendar;
 
@@ -86,6 +87,14 @@ public class HomeActivity extends Activity {
         drawer.setVisibility(View.GONE);
         root.addView(drawer, match());
         setContentView(root);
+
+        IntentFilter pf = new IntentFilter();
+        pf.addAction(Intent.ACTION_PACKAGE_ADDED);
+        pf.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        pf.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        pf.addDataScheme("package");
+        registerReceiver(packages, pf);
+        loadAppsAsync(); // ready before the first swipe up
 
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             int top = Math.max(Ui.u(54), insets.getSystemWindowInsetTop() + Ui.u(14));
@@ -117,6 +126,12 @@ public class HomeActivity extends Activity {
     protected void onResume() {
         super.onResume();
         fillCard();
+    }
+
+    @Override
+    protected void onDestroy() {
+        unregisterReceiver(packages);
+        super.onDestroy();
     }
 
     @Override
@@ -449,7 +464,10 @@ public class HomeActivity extends Activity {
             @Override public void afterTextChanged(Editable s) { fillDrawer(s.toString()); }
         });
         search.setOnEditorActionListener((v, action, ev) -> {
-            if (drawerGrid.getChildCount() > 0) drawerGrid.getChildAt(0).performClick();
+            if (adapter.getCount() > 0) {
+                start(adapter.getItem(0).launch);
+                closeDrawer();
+            }
             return true;
         });
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
@@ -457,79 +475,131 @@ public class HomeActivity extends Activity {
         slp.topMargin = Ui.u(10);
         col.addView(search, slp);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setVerticalScrollBarEnabled(false);
-        drawerGrid = new GridLayout(this);
-        drawerGrid.setColumnCount(4);
+        drawerGrid = new GridView(this);
+        drawerGrid.setNumColumns(4);
+        drawerGrid.setVerticalSpacing(Ui.u(22));
+        drawerGrid.setVerticalScrollBarEnabled(false);
+        drawerGrid.setSelector(new android.graphics.drawable.ColorDrawable(0));
         drawerGrid.setPadding(0, Ui.u(18), 0, Ui.u(24));
-        scroll.addView(drawerGrid);
-        col.addView(scroll, new LinearLayout.LayoutParams(
+        drawerGrid.setClipToPadding(false);
+        drawerGrid.setAdapter(adapter);
+        drawerGrid.setOnItemClickListener((parent, v, pos, id) -> {
+            start(adapter.getItem(pos).launch);
+            closeDrawer();
+        });
+        drawerGrid.setOnItemLongClickListener((parent, v, pos, id) -> {
+            start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", adapter.getItem(pos).pkg, null)));
+            return true;
+        });
+        col.addView(drawerGrid, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         d.addView(col, match());
         return d;
     }
 
-    private void loadApps() {
-        PackageManager pm = getPackageManager();
-        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        allApps.clear();
-        for (ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
-            if (!ri.activityInfo.packageName.equals(getPackageName())) allApps.add(ri);
-        }
-        Collator col = Collator.getInstance(PL);
-        Collections.sort(allApps, (a, b) ->
-                col.compare(a.loadLabel(pm).toString(), b.loadLabel(pm).toString()));
+    /** One launcher entry, read once and kept, so opening the drawer costs nothing. */
+    private static final class App {
+        String label, key, pkg;
+        android.graphics.drawable.Drawable icon;
+        Intent launch;
     }
 
-    private void fillDrawer(String query) {
-        PackageManager pm = getPackageManager();
-        drawerGrid.removeAllViews();
-        String q = query.trim().toLowerCase(PL);
-        int i = 0;
-        for (ResolveInfo ri : allApps) {
-            String label = ri.loadLabel(pm).toString();
-            if (!q.isEmpty() && !label.toLowerCase(PL).contains(q)) continue;
-            LinearLayout cell = new LinearLayout(this);
-            cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            ImageView icon = new ImageView(this);
-            icon.setImageDrawable(ri.loadIcon(pm));
-            cell.addView(icon, new LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)));
-            TextView t = Ui.text(this, label, 12, Color.WHITE, Ui.medium());
-            t.setSingleLine(true);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tl.topMargin = Ui.u(7);
-            cell.addView(t, tl);
-            final Intent launch = new Intent(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_LAUNCHER)
-                    .setClassName(ri.activityInfo.packageName, ri.activityInfo.name);
-            cell.setOnClickListener(v -> { start(launch); closeDrawer(); });
-            cell.setOnLongClickListener(v -> {
-                start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", ri.activityInfo.packageName, null)));
-                return true;
+    private final List<App> allApps = new ArrayList<>();
+    private final AppAdapter adapter = new AppAdapter();
+    private volatile boolean appsDirty = true;
+
+    /** Reads apps, labels and icons off the main thread. */
+    private void loadAppsAsync() {
+        if (!appsDirty) return;
+        appsDirty = false;
+        final PackageManager pm = getPackageManager();
+        final String self = getPackageName();
+        new Thread(() -> {
+            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            List<App> list = new ArrayList<>();
+            for (ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
+                if (ri.activityInfo.packageName.equals(self)) continue;
+                App a = new App();
+                a.label = ri.loadLabel(pm).toString();
+                a.key = a.label.toLowerCase(PL);
+                a.pkg = ri.activityInfo.packageName;
+                a.icon = ri.loadIcon(pm);
+                a.launch = new Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setClassName(a.pkg, ri.activityInfo.name);
+                list.add(a);
+            }
+            Collator col = Collator.getInstance(PL);
+            Collections.sort(list, (x, y) -> col.compare(x.label, y.label));
+            runOnUiThread(() -> {
+                allApps.clear();
+                allApps.addAll(list);
+                adapter.filter(search == null ? "" : search.getText().toString());
             });
-            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
-                    GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1f));
-            lp.width = 0;
-            lp.bottomMargin = Ui.u(22);
-            drawerGrid.addView(cell, lp);
-            i++;
+        }, "zeta-apps").start();
+    }
+
+    private final android.content.BroadcastReceiver packages = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) {
+            appsDirty = true;
+            loadAppsAsync();
+        }
+    };
+
+    private void fillDrawer(String query) {
+        adapter.filter(query);
+    }
+
+    /** Recycles cells, so scrolling and searching stay smooth. */
+    private final class AppAdapter extends android.widget.BaseAdapter {
+        private final List<App> shown = new ArrayList<>();
+
+        void filter(String query) {
+            String q = query.trim().toLowerCase(PL);
+            shown.clear();
+            for (App a : allApps) if (q.isEmpty() || a.key.contains(q)) shown.add(a);
+            notifyDataSetChanged();
+        }
+
+        @Override public int getCount() { return shown.size(); }
+        @Override public App getItem(int i) { return shown.get(i); }
+        @Override public long getItemId(int i) { return i; }
+
+        @Override public View getView(int i, View convert, ViewGroup parent) {
+            LinearLayout cell = (LinearLayout) convert;
+            if (cell == null) {
+                Context c = parent.getContext();
+                cell = new LinearLayout(c);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.CENTER_HORIZONTAL);
+                ImageView icon = new ImageView(c);
+                cell.addView(icon, new LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)));
+                TextView t = Ui.text(c, "", 12, Color.WHITE, Ui.medium());
+                t.setSingleLine(true);
+                t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                t.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                tl.topMargin = Ui.u(7);
+                cell.addView(t, tl);
+            }
+            App a = shown.get(i);
+            ((ImageView) cell.getChildAt(0)).setImageDrawable(a.icon);
+            ((TextView) cell.getChildAt(1)).setText(a.label);
+            return cell;
         }
     }
 
     private void openDrawer(boolean focusSearch) {
         if (drawer.getVisibility() == View.VISIBLE) return;
-        loadApps();
+        loadAppsAsync();
         search.setText("");
-        fillDrawer("");
+        drawerGrid.setSelection(0);
         drawer.setVisibility(View.VISIBLE);
         drawer.setAlpha(0f);
         drawer.setTranslationY(Ui.uf(80));
-        drawer.animate().alpha(1f).translationY(0f).setDuration(260)
+        drawer.animate().alpha(1f).translationY(0f).setDuration(260).withLayer()
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
         if (focusSearch) {
             search.requestFocus();
@@ -543,7 +613,7 @@ public class HomeActivity extends Activity {
         InputMethodManager imm = getSystemService(InputMethodManager.class);
         imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
         search.clearFocus();
-        drawer.animate().alpha(0f).translationY(Ui.uf(60)).setDuration(180)
+        drawer.animate().alpha(0f).translationY(Ui.uf(60)).setDuration(180).withLayer()
                 .withEndAction(() -> drawer.setVisibility(View.GONE)).start();
     }
 }
