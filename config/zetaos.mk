@@ -24,3 +24,7 @@ PRODUCT_COPY_FILES += \
     vendor/zetaos/fonts/Inter-Regular.otf:$(TARGET_COPY_OUT_PRODUCT)/fonts/Inter-Regular.otf \
     vendor/zetaos/fonts/Inter-Medium.otf:$(TARGET_COPY_OUT_PRODUCT)/fonts/Inter-Medium.otf \
     vendor/zetaos/fonts/Inter-Bold.otf:$(TARGET_COPY_OUT_PRODUCT)/fonts/Inter-Bold.otf
+
+# Kropla (the drop): activity pill at the top of the screen
+PRODUCT_PACKAGES += \
+    ZetaDrop
