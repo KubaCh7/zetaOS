@@ -29,3 +29,7 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     ZetaDrop \
     ZetaHome
+
+# Calendar access for the home screen, granted on first boot
+PRODUCT_COPY_FILES += \
+    vendor/zetaos/permissions/default-permissions-zetaos.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-zetaos.xml

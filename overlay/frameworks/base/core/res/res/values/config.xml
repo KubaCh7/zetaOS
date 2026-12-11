@@ -14,4 +14,7 @@
     <string name="config_headlineFontFamilyMedium" translatable="false">zeta-headline-medium</string>
     <string name="config_bodyFontFamily" translatable="false">zeta-body</string>
     <string name="config_bodyFontFamilyMedium" translatable="false">zeta-body-medium</string>
+
+    <!-- Kropla reads notifications (messages, calls, timers) without asking. -->
+    <string name="config_defaultListenerAccessPackages" translatable="false">com.zetaos.drop</string>
 </resources>

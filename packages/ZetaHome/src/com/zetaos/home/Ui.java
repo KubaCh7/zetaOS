@@ -10,7 +10,7 @@ import android.widget.TextView;
 /** Sizes, fonts and shapes shared by the home screen. Sizes are in mockup px (390 wide). */
 final class Ui {
     static final int BG = 0xFF07080B;
-    static final int ACCENT = 0xFFC6F24E;
+    static final int ACCENT = 0xFFE9C987;
     static final int TEXT_DIM = 0xA6FFFFFF;      // rgba(255,255,255,0.65)
     static final int GLASS = 0x6B161820;         // rgba(22,24,32,0.42)
     static final int GLASS_DOCK = 0x61161820;    // rgba(22,24,32,0.38)

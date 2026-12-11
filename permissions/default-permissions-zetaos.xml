@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Granted on first boot so the home screen calendar card works without a prompt. -->
+<exceptions>
+    <exception package="com.zetaos.home">
+        <permission name="android.permission.READ_CALENDAR" fixed="false" />
+    </exception>
+</exceptions>

@@ -29,7 +29,7 @@ source build/envsetup.sh && lunch lineage_jackpotlte-userdebug && mka bacon
 
 ## Look (from the mockup)
 
-- Lime accent `#C6F24E` (darker `#5E7E0A` on light theme)
+- Gold accent `#E9C987` (darker `#8A6420` on light theme)
 - Dark theme by default
 - Squircle icon shape (also quick settings tiles)
 - Space Grotesk for headlines, Inter for body text (OFL, see `fonts/`)

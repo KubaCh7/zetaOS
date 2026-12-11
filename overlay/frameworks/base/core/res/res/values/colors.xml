@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- zetaOS lime accent. Darker shade on light theme for contrast. -->
-    <color name="accent_device_default_dark">#FFC6F24E</color>
-    <color name="accent_device_default_light">#FF5E7E0A</color>
+    <!-- zetaOS gold accent from the Figma drop designs. Darker shade on light theme for contrast. -->
+    <color name="accent_device_default_dark">#FFE9C987</color>
+    <color name="accent_device_default_light">#FF8A6420</color>
 </resources>
