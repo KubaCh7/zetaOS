@@ -13,6 +13,10 @@ final class Prefs {
     static final String ACT_CHARGE = "act_charge";
     static final String ACT_LOW = "act_low";
     static final String ACT_MUSIC = "act_music";
+    static final String ACT_NOTIFICATION = "act_notification";
+    static final String ACT_CALL = "act_call";
+    static final String ACT_TIMER = "act_timer";
+    static final String ACT_UNLOCK = "act_unlock";
 
     static final int GOLD = 0xFFD6AF5C;
 
@@ -35,14 +39,15 @@ final class Prefs {
         }
     }
 
-    /** Accent for an activity in the current color mode. */
+    /** Accent for an activity in the current color mode (gold mode also gets the gradient fill). */
     static int color(SharedPreferences p, DropView.Kind kind) {
         String m = mode(p);
-        if ("white".equals(m)) return 0xFFFFFFFF;
-        if ("gold".equals(m)) return GOLD;
+        if ("white".equals(m)) return kind == DropView.Kind.LOW ? 0xFFFF453A : 0xFFFFFFFF;
+        if ("gold".equals(m)) return kind == DropView.Kind.LOW ? 0xFFFF453A : GOLD;
         switch (kind) {
-            case CHARGE: return 0xFF30D158;
+            case CHARGE: case CALL: return 0xFF30D158;
             case LOW: return 0xFFFF453A;
+            case TIMER: case TWO: return 0xFFFF9F0A;
             default: return 0xFFFFFFFF;
         }
     }

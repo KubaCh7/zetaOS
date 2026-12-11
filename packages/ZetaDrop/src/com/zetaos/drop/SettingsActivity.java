@@ -54,6 +54,10 @@ public class SettingsActivity extends Activity {
         addSwitch("Ładowanie", Prefs.ACT_CHARGE);
         addSwitch("Słaba bateria", Prefs.ACT_LOW);
         addSwitch("Muzyka", Prefs.ACT_MUSIC);
+        addSwitch("Powiadomienia", Prefs.ACT_NOTIFICATION);
+        addSwitch("Połączenia", Prefs.ACT_CALL);
+        addSwitch("Minutnik", Prefs.ACT_TIMER);
+        addSwitch("Odblokowanie", Prefs.ACT_UNLOCK);
 
         header("Rozmiar kropli");
         addChoice(Prefs.SIZE, "auto",
@@ -61,9 +65,15 @@ public class SettingsActivity extends Activity {
                 new String[] {"Mała", "Średnia", "Duża", "Auto"});
 
         header("Podgląd");
-        addDemo("Pokaż ładowanie", DropView.Kind.CHARGE);
-        addDemo("Pokaż słabą baterię", DropView.Kind.LOW);
-        addDemo("Pokaż muzykę", DropView.Kind.MUSIC);
+        addDemo("Muzyka (kropla)", DropView.Kind.MUSIC);
+        addDemo("Muzyka (karta)", DropView.Kind.MUSIC_CARD);
+        addDemo("Połączenie", DropView.Kind.CALL);
+        addDemo("Powiadomienie", DropView.Kind.NOTIFICATION);
+        addDemo("Minutnik", DropView.Kind.TIMER);
+        addDemo("Ładowanie", DropView.Kind.CHARGE);
+        addDemo("Słaba bateria", DropView.Kind.LOW);
+        addDemo("Dwie aktywności", DropView.Kind.TWO);
+        addDemo("Odblokowanie", DropView.Kind.UNLOCK);
     }
 
     private int px(float v) { return Math.round(v * dp); }
