@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home indicator from the Figma frames: a longer, thicker pill sitting a bit higher. -->
+<resources>
+    <dimen name="navigation_home_handle_width">124dp</dimen>
+    <dimen name="navigation_handle_radius">2dp</dimen>
+    <dimen name="navigation_handle_bottom">8dp</dimen>
+</resources>
