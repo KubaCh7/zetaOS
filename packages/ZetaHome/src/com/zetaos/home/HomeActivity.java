@@ -67,7 +67,7 @@ public class HomeActivity extends Activity {
     private FrameLayout drawer;
     private GridView drawerGrid;
     private EditText search;
-    private GestureDetector gestures;
+    private GestureDetector gestures, closeGesture;
     private boolean askedCalendar;
 
     @Override
@@ -104,6 +104,20 @@ public class HomeActivity extends Activity {
             return insets.consumeSystemWindowInsets();
         });
 
+        // Same move back: swipe down closes the drawer, like swiping up opened it.
+        closeGesture = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
+                boolean down = vy > 1000 && Math.abs(vy) > Math.abs(vx) * 1.3f;
+                boolean fromTop = a != null && a.getY() < drawer.getHeight() * 0.3f;
+                if (down && (listAtTop() || fromTop)) {
+                    closeDrawer();
+                    return true;
+                }
+                return false;
+            }
+        });
+
         gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
@@ -119,7 +133,15 @@ public class HomeActivity extends Activity {
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (drawer.getVisibility() != View.VISIBLE) gestures.onTouchEvent(ev);
+        else closeGesture.onTouchEvent(ev);
         return super.dispatchTouchEvent(ev);
+    }
+
+    /** True when the app list is scrolled all the way up. */
+    private boolean listAtTop() {
+        if (drawerGrid.getFirstVisiblePosition() > 0) return false;
+        View first = drawerGrid.getChildAt(0);
+        return first == null || first.getTop() >= drawerGrid.getPaddingTop();
     }
 
     @Override
@@ -197,7 +219,7 @@ public class HomeActivity extends Activity {
         ImageView mag = new ImageView(this);
         mag.setImageResource(R.drawable.ic_search);
         pill.addView(mag, new LinearLayout.LayoutParams(Ui.u(14), Ui.u(14)));
-        TextView ph = Ui.text(this, "Szukaj", 13, Color.WHITE, Ui.semi());
+        TextView ph = Ui.text(this, L.t("Szukaj", "Search"), 13, Color.WHITE, Ui.semi());
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.leftMargin = Ui.u(6);
@@ -249,40 +271,40 @@ public class HomeActivity extends Activity {
 
     private Slot[] slots() {
         return new Slot[] {
-            new Slot("Galeria", R.drawable.ic_gallery, c("#FFB340"), c("#FF6A1A"), Color.WHITE,
+            new Slot(L.t("Galeria", "Gallery"), R.drawable.ic_gallery, c("#FFB340"), c("#FF6A1A"), Color.WHITE,
                     category(Intent.CATEGORY_APP_GALLERY),
                     "com.android.gallery3d", "org.lineageos.gallery", "com.google.android.apps.photos"),
-            new Slot("Muzyka", R.drawable.ic_music, c("#FF6F8E"), c("#E5244E"), Color.WHITE,
+            new Slot(L.t("Muzyka", "Music"), R.drawable.ic_music, c("#FF6F8E"), c("#E5244E"), Color.WHITE,
                     category(Intent.CATEGORY_APP_MUSIC),
                     "org.lineageos.eleven", "com.google.android.apps.youtube.music", "com.spotify.music"),
-            new Slot("Mapy", R.drawable.ic_maps, c("#5DD39E"), c("#1E9E60"), Color.WHITE,
+            new Slot(L.t("Mapy", "Maps"), R.drawable.ic_maps, c("#5DD39E"), c("#1E9E60"), Color.WHITE,
                     category(Intent.CATEGORY_APP_MAPS), "com.google.android.apps.maps"),
-            new Slot("Kalendarz", R.drawable.ic_calendar, c("#FFFFFF"), c("#E9E9EC"), c("#E5244E"),
+            new Slot(L.t("Kalendarz", "Calendar"), R.drawable.ic_calendar, c("#FFFFFF"), c("#E9E9EC"), c("#E5244E"),
                     category(Intent.CATEGORY_APP_CALENDAR),
                     "org.lineageos.etar", "com.android.calendar", "com.google.android.calendar"),
-            new Slot("Pliki", R.drawable.ic_files, c("#5AAEFF"), c("#1F6FEB"), Color.WHITE,
+            new Slot(L.t("Pliki", "Files"), R.drawable.ic_files, c("#5AAEFF"), c("#1F6FEB"), Color.WHITE,
                     null, "com.android.documentsui", "com.google.android.documentsui"),
-            new Slot("Zegar", R.drawable.ic_clock, c("#34363E"), c("#0E0F13"), Color.WHITE,
+            new Slot(L.t("Zegar", "Clock"), R.drawable.ic_clock, c("#34363E"), c("#0E0F13"), Color.WHITE,
                     new Intent(AlarmClock.ACTION_SHOW_ALARMS),
                     "com.android.deskclock", "com.google.android.deskclock"),
-            new Slot("Notatki", R.drawable.ic_notes, c("#FFE36B"), c("#F4C000"), c("#3A2E00"),
+            new Slot(L.t("Notatki", "Notes"), R.drawable.ic_notes, c("#FFE36B"), c("#F4C000"), c("#3A2E00"),
                     new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.keep")),
                     "com.google.android.keep", "org.lineageos.notes"),
-            new Slot("Ustawienia", R.drawable.ic_settings, c("#A3A6B0"), c("#5E616B"), Color.WHITE,
+            new Slot(L.t("Ustawienia", "Settings"), R.drawable.ic_settings, c("#A3A6B0"), c("#5E616B"), Color.WHITE,
                     new Intent(Settings.ACTION_SETTINGS)),
         };
     }
 
     private Slot[] dockSlots() {
         return new Slot[] {
-            new Slot("Telefon", R.drawable.ic_phone, Ui.ACCENT, Ui.ACCENT, c("#0B0C10"),
+            new Slot(L.t("Telefon", "Phone"), R.drawable.ic_phone, Ui.ACCENT, Ui.ACCENT, c("#0B0C10"),
                     new Intent(Intent.ACTION_DIAL), "com.android.dialer", "com.google.android.dialer"),
-            new Slot("Wiadomości", R.drawable.ic_messages, c("#6FA8FF"), c("#2F6BFF"), Color.WHITE,
+            new Slot(L.t("Wiadomości", "Messages"), R.drawable.ic_messages, c("#6FA8FF"), c("#2F6BFF"), Color.WHITE,
                     category(Intent.CATEGORY_APP_MESSAGING),
                     "com.google.android.apps.messaging", "com.android.messaging"),
-            new Slot("Przeglądarka", R.drawable.ic_browser, c("#FFFFFF"), c("#E9E9EC"), c("#2F6BFF"),
+            new Slot(L.t("Przeglądarka", "Browser"), R.drawable.ic_browser, c("#FFFFFF"), c("#E9E9EC"), c("#2F6BFF"),
                     category(Intent.CATEGORY_APP_BROWSER), "org.lineageos.jelly", "com.android.chrome"),
-            new Slot("Aparat", R.drawable.ic_camera, c("#C9CBD2"), c("#8A8D96"), c("#1A1B20"),
+            new Slot(L.t("Aparat", "Camera"), R.drawable.ic_camera, c("#C9CBD2"), c("#8A8D96"), c("#1A1B20"),
                     new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
                     "org.lineageos.aperture", "org.lineageos.snap", "com.android.camera2"),
         };
@@ -306,7 +328,7 @@ public class HomeActivity extends Activity {
         try {
             startActivity(i);
         } catch (ActivityNotFoundException | SecurityException e) {
-            android.widget.Toast.makeText(this, "Brak aplikacji", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, L.t("Brak aplikacji", "No app for this"), android.widget.Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -332,7 +354,7 @@ public class HomeActivity extends Activity {
         head.setGravity(Gravity.BOTTOM);
         LinearLayout date = new LinearLayout(this);
         date.setOrientation(LinearLayout.VERTICAL);
-        String day = new java.text.SimpleDateFormat("EEEE", PL).format(now.getTime()).toUpperCase(PL);
+        String day = new java.text.SimpleDateFormat("EEEE", L.locale()).format(now.getTime()).toUpperCase(L.locale());
         TextView dayName = Ui.text(this, day, 12, c("#FF5A5F"), Typeface700());
         dayName.setLetterSpacing(0.06f);
         date.addView(dayName);
@@ -340,7 +362,7 @@ public class HomeActivity extends Activity {
         num.setLetterSpacing(-0.04f);
         date.addView(num);
         head.addView(date, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        String count = allowed ? plural(events.size()) : "Kalendarz";
+        String count = allowed ? plural(events.size()) : L.t("Kalendarz", "Calendar");
         TextView cnt = Ui.text(this, count, 13, Ui.TEXT_DIM, Ui.body());
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -349,8 +371,8 @@ public class HomeActivity extends Activity {
         card.addView(head);
 
         if (events.isEmpty()) {
-            addEventRow(allowed ? "Brak wydarzeń" : "Pokaż wydarzenia",
-                    allowed ? "Dzień wolny" : "Zezwól na dostęp do kalendarza", Ui.ACCENT);
+            addEventRow(allowed ? L.t("Brak wydarzeń", "No events") : L.t("Pokaż wydarzenia", "Show events"),
+                    allowed ? L.t("Dzień wolny", "Free day") : L.t("Zezwól na dostęp do kalendarza", "Allow calendar access"), Ui.ACCENT);
             if (!allowed) {
                 card.setOnClickListener(v -> requestPermissions(
                         new String[] {Manifest.permission.READ_CALENDAR}, REQ_CALENDAR));
@@ -361,7 +383,7 @@ public class HomeActivity extends Activity {
         int[] bars = {Ui.ACCENT, c("#6E7BFF")};
         for (int i = 0; i < Math.min(2, events.size()); i++) {
             Event e = events.get(i);
-            String when = e.allDay ? "cały dzień"
+            String when = e.allDay ? L.t("cały dzień", "all day")
                     : DateFormat.format("HH:mm", e.begin).toString();
             if (e.where != null && !e.where.isEmpty()) when += " · " + e.where;
             addEventRow(e.title, when, bars[i]);
@@ -404,6 +426,7 @@ public class HomeActivity extends Activity {
     }
 
     private static String plural(int n) {
+        if (!L.pl()) return n == 0 ? "No events" : n == 1 ? "1 event" : n + " events";
         if (n == 0) return "Brak wydarzeń";
         if (n == 1) return "1 wydarzenie";
         int d = n % 10, h = n % 100;
@@ -427,7 +450,7 @@ public class HomeActivity extends Activity {
             if (cur == null) return out;
             while (cur.moveToNext()) {
                 Event e = new Event();
-                e.title = cur.getString(0) == null ? "(bez tytułu)" : cur.getString(0);
+                e.title = cur.getString(0) == null ? L.t("(bez tytułu)", "(no title)") : cur.getString(0);
                 e.begin = cur.getLong(1);
                 e.allDay = cur.getInt(2) != 0;
                 e.where = cur.getString(3);
@@ -443,21 +466,49 @@ public class HomeActivity extends Activity {
 
     private FrameLayout buildDrawer() {
         FrameLayout d = new FrameLayout(this);
-        d.setBackgroundColor(0xF007080B);
+        d.setBackgroundColor(0xF5050506); // the drop's black
         d.setClickable(true);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
 
+        // Grab handle: swipe down anywhere at the top of the list to close.
+        View handle = new View(this);
+        GradientDrawable hd = new GradientDrawable();
+        hd.setColor(0x66FFFFFF);
+        hd.setCornerRadius(Ui.uf(3));
+        handle.setBackground(hd);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(Ui.u(40), Ui.u(5));
+        hlp.gravity = Gravity.CENTER_HORIZONTAL;
+        hlp.topMargin = Ui.u(2);
+        col.addView(handle, hlp);
+
+        // Search pill in the drop style: black liquid, thin rim, accent glass.
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable pb = new GradientDrawable();
+        pb.setColor(0xFF0D0D0F);
+        pb.setStroke(Math.max(1, Ui.u(1)), 0xFF2A2A2B);
+        pb.setCornerRadius(Ui.uf(26));
+        pill.setBackground(pb);
+        pill.setPadding(Ui.u(16), 0, Ui.u(8), 0);
+
+        ImageView mag = new ImageView(this);
+        mag.setImageResource(R.drawable.ic_search);
+        mag.setColorFilter(Ui.ACCENT);
+        pill.addView(mag, new LinearLayout.LayoutParams(Ui.u(20), Ui.u(20)));
+
         search = new EditText(this);
-        search.setHint("Szukaj");
-        search.setHintTextColor(Ui.TEXT_DIM);
+        search.setHint(L.t("Szukaj aplikacji", "Search apps"));
+        search.setHintTextColor(0x80FFFFFF);
         search.setTextColor(Color.WHITE);
         search.setTypeface(Ui.semi());
         search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.uf(16));
         search.setSingleLine(true);
-        search.setBackground(Ui.glass(Ui.GLASS, 22));
-        search.setPadding(Ui.u(18), 0, Ui.u(18), 0);
+        search.setBackground(null);
+        search.setPadding(Ui.u(12), 0, Ui.u(8), 0);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
@@ -470,10 +521,12 @@ public class HomeActivity extends Activity {
             }
             return true;
         });
+        pill.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.u(44));
-        slp.topMargin = Ui.u(10);
-        col.addView(search, slp);
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.u(52));
+        slp.topMargin = Ui.u(12);
+        col.addView(pill, slp);
 
         drawerGrid = new GridView(this);
         drawerGrid.setNumColumns(4);
@@ -522,7 +575,7 @@ public class HomeActivity extends Activity {
                 if (ri.activityInfo.packageName.equals(self)) continue;
                 App a = new App();
                 a.label = ri.loadLabel(pm).toString();
-                a.key = a.label.toLowerCase(PL);
+                a.key = a.label.toLowerCase(L.locale());
                 a.pkg = ri.activityInfo.packageName;
                 a.icon = ri.loadIcon(pm);
                 a.launch = new Intent(Intent.ACTION_MAIN)
@@ -530,7 +583,7 @@ public class HomeActivity extends Activity {
                         .setClassName(a.pkg, ri.activityInfo.name);
                 list.add(a);
             }
-            Collator col = Collator.getInstance(PL);
+            Collator col = Collator.getInstance(L.locale());
             Collections.sort(list, (x, y) -> col.compare(x.label, y.label));
             runOnUiThread(() -> {
                 allApps.clear();
@@ -556,7 +609,7 @@ public class HomeActivity extends Activity {
         private final List<App> shown = new ArrayList<>();
 
         void filter(String query) {
-            String q = query.trim().toLowerCase(PL);
+            String q = query.trim().toLowerCase(L.locale());
             shown.clear();
             for (App a : allApps) if (q.isEmpty() || a.key.contains(q)) shown.add(a);
             notifyDataSetChanged();

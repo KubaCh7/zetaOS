@@ -22,6 +22,7 @@ final class Prefs {
     static final String ACT_CALL = "act_call";
     static final String ACT_TIMER = "act_timer";
     static final String ACT_UNLOCK = "act_unlock";
+    static final String ACT_VOLUME = "act_volume";
 
     static final int GOLD = 0xFFD6AF5C;
 

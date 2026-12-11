@@ -17,4 +17,8 @@
 
     <!-- Kropla reads notifications (messages, calls, timers) without asking. -->
     <string name="config_defaultListenerAccessPackages" translatable="false">com.zetaos.drop</string>
+
+    <!-- Round dialogs and buttons like the drop's cards. -->
+    <dimen name="config_dialogCornerRadius">28dp</dimen>
+    <dimen name="config_buttonCornerRadius">20dp</dimen>
 </resources>

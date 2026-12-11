@@ -31,7 +31,7 @@ import android.view.animation.OvershootInterpolator;
  */
 public class DropView extends View {
 
-    enum Kind { NONE, REST, MUSIC, MUSIC_CARD, CHARGE, LOW, TIMER, NOTIFICATION, CALL, UNLOCK, TWO }
+    enum Kind { NONE, REST, MUSIC, MUSIC_CARD, CHARGE, LOW, TIMER, NOTIFICATION, CALL, UNLOCK, TWO, VOLUME }
 
     /** Everything the drop can show. */
     static final class State {
@@ -136,6 +136,10 @@ public class DropView extends View {
                     break;
                 case CHARGE: case LOW: case TIMER:
                     s.anchor(80, 16); s.neck1(240, 26, 80); s.body1(circle(240, 104, 40));
+                    break;
+                case VOLUME:
+                    // Not in Figma: a short pill that drips from the top, in the same liquid.
+                    s.anchor(70, 14); s.neck1(240, 40, 34); s.body1(new float[] {140, 24, 340, 72, 24});
                     break;
                 case TWO:
                     s.anchor(114, 16);
@@ -415,6 +419,9 @@ public class DropView extends View {
             case CHARGE: case LOW:
                 battery(c, s);
                 break;
+            case VOLUME:
+                volume(c, s);
+                break;
             case MUSIC_CARD:
                 musicCard(c, s);
                 break;
@@ -512,6 +519,48 @@ public class DropView extends View {
         int ink = s.kind == Kind.LOW ? 0xFFFFFFFF : s.palette.chargeText;
         label(c, s.title, 240, 113, 16, onFill ? ink : 0xFFFFFFFF, bold, Paint.Align.CENTER);
         postInvalidateOnAnimation();
+    }
+
+    /** Speaker and a level bar inside the pill. */
+    private void volume(Canvas c, State s) {
+        Palette p = s.palette;
+        float level = Math.max(0f, Math.min(1f, s.level));
+        int ink = alpha(0xFFFFFFFF);
+        // Speaker body and cone
+        path.reset();
+        path.moveTo(x(160), y(44));
+        path.lineTo(x(164), y(44));
+        path.lineTo(x(170), y(38.5f));
+        path.lineTo(x(170), y(57.5f));
+        path.lineTo(x(164), y(52));
+        path.lineTo(x(160), y(52));
+        path.close();
+        fill.setShader(null);
+        fill.setColor(ink);
+        c.drawPath(path, fill);
+        stroke.setShader(null);
+        stroke.setColor(ink);
+        stroke.setStrokeWidth(u(1.8f));
+        if (level <= 0f) {
+            c.drawLine(x(174), y(44), x(181), y(52), stroke);
+            c.drawLine(x(181), y(44), x(174), y(52), stroke);
+        } else {
+            r.set(x(168), y(41), x(176), y(55));
+            c.drawArc(r, -50, 100, false, stroke);
+            if (level > 0.5f) {
+                r.set(x(167), y(36.5f), x(181), y(59.5f));
+                c.drawArc(r, -50, 100, false, stroke);
+            }
+        }
+        // Track and level
+        fill.setColor(alpha(0xFF323233));
+        r.set(x(192), y(45), x(320), y(51));
+        c.drawRoundRect(r, u(3), u(3), fill);
+        if (level > 0f) {
+            r.set(x(192), y(45), x(192 + 128 * level), y(51));
+            fill.setColor(alpha(p.progress));
+            c.drawRoundRect(r, u(3), u(3), fill);
+        }
     }
 
     private void bolt(Canvas c, float cx, float cy, int color) {

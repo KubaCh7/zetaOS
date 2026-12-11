@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drop style for the whole system: the drop's black liquid as the background,
+     dark cards like its pills. The accent comes from the "System style" setting. -->
+<resources>
+    <color name="background_device_default_dark">#FF000000</color>
+    <color name="background_floating_device_default_dark">#FF1C1C1E</color>
+    <color name="primary_device_default_dark">#FF000000</color>
+    <color name="primary_dark_device_default_dark">#FF000000</color>
+</resources>

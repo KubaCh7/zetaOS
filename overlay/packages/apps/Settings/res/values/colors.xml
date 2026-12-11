@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings home: every icon on the same dark pill as the drop, no rainbow circles. -->
+<resources>
+    <color name="homepage_network_background">#FF1C1C1E</color>
+    <color name="homepage_connected_device_background">#FF1C1C1E</color>
+    <color name="homepage_app_and_notification_background">#FF1C1C1E</color>
+    <color name="homepage_battery_background">#FF1C1C1E</color>
+    <color name="homepage_display_background">#FF1C1C1E</color>
+    <color name="homepage_sound_background">#FF1C1C1E</color>
+    <color name="homepage_storage_background">#FF1C1C1E</color>
+    <color name="homepage_security_background">#FF1C1C1E</color>
+    <color name="homepage_accounts_background">#FF1C1C1E</color>
+    <color name="homepage_accessibility_background">#FF1C1C1E</color>
+    <color name="homepage_system_background">#FF1C1C1E</color>
+    <color name="homepage_support_background">#FF1C1C1E</color>
+    <color name="homepage_generic_icon_background">#FF1C1C1E</color>
+    <color name="homepage_location_background">#FF1C1C1E</color>
+    <color name="homepage_about_background">#FF1C1C1E</color>
+    <color name="homepage_privacy_background">#FF1C1C1E</color>
+</resources>

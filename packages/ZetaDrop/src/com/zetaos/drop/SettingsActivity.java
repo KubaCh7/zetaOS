@@ -38,43 +38,48 @@ public class SettingsActivity extends Activity {
         setContentView(scroll);
 
         TextView title = new TextView(this);
-        title.setText("Kropla");
+        title.setText(L.t("Kropla", "Drop"));
         title.setTextSize(30);
         title.setTypeface(Typeface.create("zeta-headline", Typeface.BOLD));
         root.addView(title);
 
-        addSwitch("Kropla na górze", Prefs.ENABLED);
+        addSwitch(L.t("Kropla na górze", "Drop at the top"), Prefs.ENABLED);
 
-        header("Styl systemu");
+        header(L.t("Styl systemu", "System style"));
         addChoice(Prefs.MODE, "gold",
                 new String[] {"gold", "black", "color"},
-                new String[] {"Złoty (wszystko złote)", "Czarny ze złotem (czerwony i zielony przy połączeniach)",
-                        "Kolorowy (kolory systemowe, jak w iPhonie)"});
+                new String[] {L.t("Złoty (wszystko złote)", "Gold (everything gold)"),
+                        L.t("Czarny ze złotem (czerwony i zielony przy połączeniach)",
+                                "Black and gold (red and green for calls)"),
+                        L.t("Kolorowy (kolory systemowe, jak w iPhonie)",
+                                "Colored (system colors, like on iPhone)")});
 
-        header("Aktywności");
-        addSwitch("Ładowanie", Prefs.ACT_CHARGE);
-        addSwitch("Słaba bateria", Prefs.ACT_LOW);
-        addSwitch("Muzyka", Prefs.ACT_MUSIC);
-        addSwitch("Powiadomienia", Prefs.ACT_NOTIFICATION);
-        addSwitch("Połączenia", Prefs.ACT_CALL);
-        addSwitch("Minutnik", Prefs.ACT_TIMER);
-        addSwitch("Odblokowanie", Prefs.ACT_UNLOCK);
+        header(L.t("Aktywności", "Activities"));
+        addSwitch(L.t("Ładowanie", "Charging"), Prefs.ACT_CHARGE);
+        addSwitch(L.t("Słaba bateria", "Low battery"), Prefs.ACT_LOW);
+        addSwitch(L.t("Muzyka", "Music"), Prefs.ACT_MUSIC);
+        addSwitch(L.t("Powiadomienia", "Notifications"), Prefs.ACT_NOTIFICATION);
+        addSwitch(L.t("Połączenia", "Calls"), Prefs.ACT_CALL);
+        addSwitch(L.t("Minutnik", "Timer"), Prefs.ACT_TIMER);
+        addSwitch(L.t("Głośność", "Volume"), Prefs.ACT_VOLUME);
+        addSwitch(L.t("Odblokowanie", "Unlock"), Prefs.ACT_UNLOCK);
 
-        header("Rozmiar kropli");
+        header(L.t("Rozmiar kropli", "Drop size"));
         addChoice(Prefs.SIZE, "auto",
                 new String[] {"small", "medium", "large", "auto"},
-                new String[] {"Mała", "Średnia", "Duża", "Auto"});
+                new String[] {L.t("Mała", "Small"), L.t("Średnia", "Medium"), L.t("Duża", "Large"), "Auto"});
 
-        header("Podgląd");
-        addDemo("Muzyka (kropla)", DropView.Kind.MUSIC);
-        addDemo("Muzyka (karta)", DropView.Kind.MUSIC_CARD);
-        addDemo("Połączenie", DropView.Kind.CALL);
-        addDemo("Powiadomienie", DropView.Kind.NOTIFICATION);
-        addDemo("Minutnik", DropView.Kind.TIMER);
-        addDemo("Ładowanie", DropView.Kind.CHARGE);
-        addDemo("Słaba bateria", DropView.Kind.LOW);
-        addDemo("Dwie aktywności", DropView.Kind.TWO);
-        addDemo("Odblokowanie", DropView.Kind.UNLOCK);
+        header(L.t("Podgląd", "Preview"));
+        addDemo(L.t("Muzyka (kropla)", "Music (drop)"), DropView.Kind.MUSIC);
+        addDemo(L.t("Muzyka (karta)", "Music (card)"), DropView.Kind.MUSIC_CARD);
+        addDemo(L.t("Połączenie", "Call"), DropView.Kind.CALL);
+        addDemo(L.t("Powiadomienie", "Notification"), DropView.Kind.NOTIFICATION);
+        addDemo(L.t("Minutnik", "Timer"), DropView.Kind.TIMER);
+        addDemo(L.t("Ładowanie", "Charging"), DropView.Kind.CHARGE);
+        addDemo(L.t("Słaba bateria", "Low battery"), DropView.Kind.LOW);
+        addDemo(L.t("Dwie aktywności", "Two activities"), DropView.Kind.TWO);
+        addDemo(L.t("Głośność", "Volume"), DropView.Kind.VOLUME);
+        addDemo(L.t("Odblokowanie", "Unlock"), DropView.Kind.UNLOCK);
     }
 
     private int px(float v) { return Math.round(v * dp); }

@@ -125,6 +125,7 @@ public class DropService extends Service
         }
         allowNotificationAccess();
         Prefs.applySystemStyle(this, Prefs.mode(prefs));
+        enableVolumeKeys();
         handler.post(tick);
     }
 
@@ -335,7 +336,7 @@ public class DropService extends Service
         s.kind = DropView.Kind.NOTIFICATION;
         s.title = title == null ? appLabel(sbn.getPackageName()) : title.toString();
         s.subtitle = body == null ? "" : body.toString();
-        s.time = "teraz";
+        s.time = L.t("teraz", "now");
         s.icon = appIcon(sbn.getPackageName());
         final PendingIntent open = n.contentIntent;
         showEvent(s, 4200, () -> open(open));
@@ -373,6 +374,37 @@ public class DropService extends Service
             return getPackageManager().getApplicationIcon(pkg);
         } catch (PackageManager.NameNotFoundException e) {
             return null;
+        }
+    }
+
+    // --------------------------------------------------------------- volume
+
+    boolean volumeInDrop() {
+        return view != null && Prefs.enabled(prefs) && Prefs.act(prefs, Prefs.ACT_VOLUME);
+    }
+
+    void showVolume(float level, boolean vibrate) {
+        DropView.State s = new DropView.State();
+        s.kind = DropView.Kind.VOLUME;
+        s.level = level;
+        s.title = vibrate ? "vibrate" : "";
+        showEvent(s, 1600, null);
+    }
+
+    /** A platform app may switch on its own accessibility service: it takes the volume keys. */
+    private void enableVolumeKeys() {
+        String me = new ComponentName(this, VolumeKeys.class).flattenToString();
+        try {
+            android.content.ContentResolver cr = getContentResolver();
+            String key = android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES;
+            String now = android.provider.Settings.Secure.getString(cr, key);
+            if (now != null && now.contains(me)) return;
+            String next = now == null || now.isEmpty() ? me : now + ":" + me;
+            android.provider.Settings.Secure.putString(cr, key, next);
+            android.provider.Settings.Secure.putInt(cr,
+                    android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not switch on the volume keys service", e);
         }
     }
 
@@ -431,13 +463,16 @@ public class DropService extends Service
                 s.title = "Gold Waves"; s.subtitle = "zetaOS Music"; s.progress = 0.4f; s.time = "1:24";
                 break;
             case CALL:
-                s.title = "Ola"; s.subtitle = "dzwoni · komórka"; s.initials = "OL";
+                s.title = "Ola"; s.subtitle = L.t("dzwoni · komórka", "calling · mobile"); s.initials = "OL";
                 break;
             case NOTIFICATION:
-                s.title = "Ola"; s.subtitle = "idziesz dziś na trening?"; s.time = "teraz";
+                s.title = "Ola"; s.subtitle = L.t("idziesz dziś na trening?", "going to practice today?"); s.time = L.t("teraz", "now");
                 break;
             case TIMER: case TWO:
                 s.time = "4:12"; s.progress = 0.7f;
+                break;
+            case VOLUME:
+                s.level = 0.6f;
                 break;
             default:
                 break;
@@ -467,8 +502,8 @@ public class DropService extends Service
             s.kind = DropView.Kind.CALL;
             Bundle x = call.getNotification().extras;
             CharSequence who = x.getCharSequence(Notification.EXTRA_TITLE);
-            s.title = who == null ? "Połączenie" : who.toString();
-            s.subtitle = "dzwoni · komórka";
+            s.title = who == null ? L.t("Połączenie", "Call") : who.toString();
+            s.subtitle = L.t("dzwoni · komórka", "calling · mobile");
             s.initials = initials(s.title);
         } else if (event != null) {
             s = event.copy();

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Kropla</string>
+    <string name="app_name">Drop</string>
     <string name="summary">Colors, size and activities</string>
+    <string name="volume_service">Shows the volume in the drop instead of the old volume panel.</string>
 </resources>
