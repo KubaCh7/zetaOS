@@ -51,13 +51,11 @@ public class HomeActivity extends Activity {
     private static final class Slot {
         final String name;
         final int glyph;
-        final int top, bottom, fg;
         final String[] packages;
         final Intent fallback;
 
-        Slot(String name, int glyph, int top, int bottom, int fg, Intent fallback, String... packages) {
-            this.name = name; this.glyph = glyph; this.top = top; this.bottom = bottom;
-            this.fg = fg; this.fallback = fallback; this.packages = packages;
+        Slot(String name, int glyph, Intent fallback, String... packages) {
+            this.name = name; this.glyph = glyph; this.fallback = fallback; this.packages = packages;
         }
     }
 
@@ -70,6 +68,9 @@ public class HomeActivity extends Activity {
     private static final int PAGE_SIZE = 20; // 4 x 5
     private LinearLayout card;
     private FrameLayout drawer;
+    private LinearLayout sheet, bestHit;
+    private TextView bestLabel, bestName;
+    private ImageView bestIcon;
     private GridView drawerGrid;
     private EditText search;
     private GestureDetector gestures, closeGesture;
@@ -105,7 +106,10 @@ public class HomeActivity extends Activity {
             int top = Math.max(Ui.u(54), insets.getSystemWindowInsetTop() + Ui.u(14));
             int bottom = insets.getSystemWindowInsetBottom();
             home.setPadding(Ui.u(24), top + Ui.u(16), Ui.u(24), bottom + Ui.u(18));
-            drawer.setPadding(Ui.u(20), top, Ui.u(20), bottom);
+            FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) sheet.getLayoutParams();
+            sl.topMargin = top - Ui.u(10);
+            sheet.setLayoutParams(sl);
+            sheet.setPadding(Ui.u(20), Ui.u(12), Ui.u(20), bottom);
             return insets.consumeSystemWindowInsets();
         });
 
@@ -199,16 +203,19 @@ public class HomeActivity extends Activity {
 
         card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.glass(Ui.GLASS, 30));
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(0xE0050506); // the drop's black over the wallpaper
+        cardBg.setCornerRadius(Ui.uf(24));
+        card.setBackground(cardBg);
         card.setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(18));
-        card.setOnClickListener(v -> launchSlot(slots()[3]));
+        card.setOnClickListener(v -> launchSlot(CALENDAR));
         first.addView(card);
 
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(4);
         Slot[] apps = slots();
         for (int i = 0; i < apps.length; i++) {
-            View cell = appCell(apps[i], 62, true);
+            View cell = appCell(apps[i], 64, true);
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
                     GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1f));
             lp.width = 0;
@@ -229,40 +236,27 @@ public class HomeActivity extends Activity {
         col.addView(dots, dotsLp);
         rebuildPages();
 
-        // Search pill
+        // Search pill, as in Figma: the drop's black, thin rim, accent magnifier.
         LinearLayout pill = new LinearLayout(this);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(Ui.GLASS);
-        pillBg.setCornerRadius(Ui.uf(16));
+        pillBg.setColor(0xF00D0D0F);
+        pillBg.setStroke(Math.max(1, Ui.u(1)), 0xFF2A2A2B);
+        pillBg.setCornerRadius(Ui.uf(22));
         pill.setBackground(pillBg);
-        pill.setPadding(Ui.u(14), 0, Ui.u(14), 0);
+        pill.setPadding(Ui.u(16), 0, Ui.u(16), 0);
         ImageView mag = new ImageView(this);
         mag.setImageResource(R.drawable.ic_search);
-        pill.addView(mag, new LinearLayout.LayoutParams(Ui.u(14), Ui.u(14)));
-        TextView ph = Ui.text(this, L.t("Szukaj", "Search"), 13, Color.WHITE, Ui.semi());
+        mag.setColorFilter(Ui.ACCENT);
+        pill.addView(mag, new LinearLayout.LayoutParams(Ui.u(20), Ui.u(20)));
+        TextView ph = Ui.text(this, L.t("Szukaj aplikacji", "Search apps"), 15, GRAY, Ui.body());
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.leftMargin = Ui.u(6);
+        plp.leftMargin = Ui.u(12);
         pill.addView(ph, plp);
         pill.setOnClickListener(v -> openDrawer(true));
-        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, Ui.u(32));
-        pillLp.gravity = Gravity.CENTER_HORIZONTAL;
-        col.addView(pill, pillLp);
-
-        // Dock
-        LinearLayout dock = new LinearLayout(this);
-        dock.setBackground(Ui.glass(Ui.GLASS_DOCK, 34));
-        dock.setPadding(Ui.u(10), Ui.u(14), Ui.u(10), Ui.u(14));
-        for (Slot s : dockSlots()) {
-            View cell = appCell(s, 60, false);
-            dock.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        }
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.topMargin = Ui.u(14);
-        col.addView(dock, dlp);
+        col.addView(pill, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.u(44)));
         return col;
     }
 
@@ -271,7 +265,7 @@ public class HomeActivity extends Activity {
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
         ImageView icon = new ImageView(this);
-        icon.setImageDrawable(new SquircleIcon(s.top, s.bottom, getDrawable(s.glyph), s.fg));
+        icon.setImageDrawable(DropIcon.glyph(this, s.glyph, DropIcon.TILE_HOME));
         cell.addView(icon, new LinearLayout.LayoutParams(Ui.u(size), Ui.u(size)));
         if (label) {
             TextView t = Ui.text(this, s.name, 12, Color.WHITE, Ui.medium());
@@ -290,45 +284,37 @@ public class HomeActivity extends Activity {
 
     private static int c(String hex) { return Color.parseColor(hex); }
 
-    private Slot[] slots() {
-        return new Slot[] {
-            new Slot(L.t("Galeria", "Gallery"), R.drawable.ic_gallery, c("#FFB340"), c("#FF6A1A"), Color.WHITE,
-                    category(Intent.CATEGORY_APP_GALLERY),
-                    "com.android.gallery3d", "org.lineageos.gallery", "com.google.android.apps.photos"),
-            new Slot(L.t("Muzyka", "Music"), R.drawable.ic_music, c("#FF6F8E"), c("#E5244E"), Color.WHITE,
-                    category(Intent.CATEGORY_APP_MUSIC),
-                    "org.lineageos.eleven", "com.google.android.apps.youtube.music", "com.spotify.music"),
-            new Slot(L.t("Mapy", "Maps"), R.drawable.ic_maps, c("#5DD39E"), c("#1E9E60"), Color.WHITE,
-                    category(Intent.CATEGORY_APP_MAPS), "com.google.android.apps.maps"),
-            new Slot(L.t("Kalendarz", "Calendar"), R.drawable.ic_calendar, c("#FFFFFF"), c("#E9E9EC"), c("#E5244E"),
-                    category(Intent.CATEGORY_APP_CALENDAR),
-                    "org.lineageos.etar", "com.android.calendar", "com.google.android.calendar"),
-            new Slot(L.t("Pliki", "Files"), R.drawable.ic_files, c("#5AAEFF"), c("#1F6FEB"), Color.WHITE,
-                    null, "com.android.documentsui", "com.google.android.documentsui"),
-            new Slot(L.t("Zegar", "Clock"), R.drawable.ic_clock, c("#34363E"), c("#0E0F13"), Color.WHITE,
-                    new Intent(AlarmClock.ACTION_SHOW_ALARMS),
-                    "com.android.deskclock", "com.google.android.deskclock"),
-            new Slot(L.t("Notatki", "Notes"), R.drawable.ic_notes, c("#FFE36B"), c("#F4C000"), c("#3A2E00"),
-                    new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.keep")),
-                    "com.google.android.keep", "org.lineageos.notes"),
-            new Slot(L.t("Ustawienia", "Settings"), R.drawable.ic_settings, c("#A3A6B0"), c("#5E616B"), Color.WHITE,
-                    new Intent(Settings.ACTION_SETTINGS)),
-        };
-    }
+    private static final int GRAY = 0xFF8E8E93;
+    private Slot CALENDAR;
 
-    private Slot[] dockSlots() {
-        return new Slot[] {
-            new Slot(L.t("Telefon", "Phone"), R.drawable.ic_phone, Ui.ACCENT, Ui.ACCENT, c("#0B0C10"),
+    /** The eight apps on the first page, in the Figma order. */
+    private Slot[] slots() {
+        Slot[] s = new Slot[] {
+            new Slot(L.t("Telefon", "Phone"), R.drawable.ic_phone,
                     new Intent(Intent.ACTION_DIAL), "com.android.dialer", "com.google.android.dialer"),
-            new Slot(L.t("Wiadomości", "Messages"), R.drawable.ic_messages, c("#6FA8FF"), c("#2F6BFF"), Color.WHITE,
+            new Slot(L.t("Wiadomości", "Messages"), R.drawable.ic_messages,
                     category(Intent.CATEGORY_APP_MESSAGING),
                     "com.google.android.apps.messaging", "com.android.messaging"),
-            new Slot(L.t("Przeglądarka", "Browser"), R.drawable.ic_browser, c("#FFFFFF"), c("#E9E9EC"), c("#2F6BFF"),
-                    category(Intent.CATEGORY_APP_BROWSER), "org.lineageos.jelly", "com.android.chrome"),
-            new Slot(L.t("Aparat", "Camera"), R.drawable.ic_camera, c("#C9CBD2"), c("#8A8D96"), c("#1A1B20"),
+            new Slot(L.t("Aparat", "Camera"), R.drawable.ic_camera,
                     new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
                     "org.lineageos.aperture", "org.lineageos.snap", "com.android.camera2"),
+            new Slot(L.t("Galeria", "Gallery"), R.drawable.ic_gallery,
+                    category(Intent.CATEGORY_APP_GALLERY),
+                    "com.android.gallery3d", "org.lineageos.gallery", "com.google.android.apps.photos"),
+            new Slot(L.t("Zegar", "Clock"), R.drawable.ic_clock,
+                    new Intent(AlarmClock.ACTION_SHOW_ALARMS),
+                    "com.android.deskclock", "com.google.android.deskclock"),
+            new Slot(L.t("Muzyka", "Music"), R.drawable.ic_music,
+                    category(Intent.CATEGORY_APP_MUSIC),
+                    "org.lineageos.eleven", "com.google.android.apps.youtube.music", "com.spotify.music"),
+            new Slot(L.t("Kalendarz", "Calendar"), R.drawable.ic_calendar,
+                    category(Intent.CATEGORY_APP_CALENDAR),
+                    "org.lineageos.etar", "com.android.calendar", "com.google.android.calendar"),
+            new Slot(L.t("Ustawienia", "Settings"), R.drawable.ic_settings,
+                    new Intent(Settings.ACTION_SETTINGS)),
         };
+        CALENDAR = s[6];
+        return s;
     }
 
     private static Intent category(String cat) {
@@ -376,19 +362,19 @@ public class HomeActivity extends Activity {
         LinearLayout date = new LinearLayout(this);
         date.setOrientation(LinearLayout.VERTICAL);
         String day = new java.text.SimpleDateFormat("EEEE", L.locale()).format(now.getTime()).toUpperCase(L.locale());
-        TextView dayName = Ui.text(this, day, 12, c("#FF5A5F"), Typeface700());
-        dayName.setLetterSpacing(0.06f);
+        TextView dayName = Ui.text(this, day, 11, Ui.ACCENT, Ui.semi());
+        dayName.setLetterSpacing(0.08f);
         date.addView(dayName);
-        TextView num = Ui.text(this, String.valueOf(now.get(Calendar.DAY_OF_MONTH)), 38, Color.WHITE, Ui.semi());
-        num.setLetterSpacing(-0.04f);
-        date.addView(num);
-        head.addView(date, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        String count = allowed ? plural(events.size()) : L.t("Kalendarz", "Calendar");
-        TextView cnt = Ui.text(this, count, 13, Ui.TEXT_DIM, Ui.body());
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+        String dm = L.pl()
+                ? now.get(Calendar.DAY_OF_MONTH) + " " + MONTHS_PL[now.get(Calendar.MONTH)]
+                : new java.text.SimpleDateFormat("MMMM d", L.locale()).format(now.getTime());
+        TextView num = Ui.text(this, dm, 32, Color.WHITE, Typeface700());
+        num.setLetterSpacing(-0.02f);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.bottomMargin = Ui.u(4);
-        head.addView(cnt, clp);
+        nlp.topMargin = Ui.u(6);
+        date.addView(num, nlp);
+        head.addView(date, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         card.addView(head);
 
         if (events.isEmpty()) {
@@ -400,8 +386,8 @@ public class HomeActivity extends Activity {
             }
             return;
         }
-        card.setOnClickListener(v -> launchSlot(slots()[3]));
-        int[] bars = {Ui.ACCENT, c("#6E7BFF")};
+        card.setOnClickListener(v -> launchSlot(CALENDAR));
+        int[] bars = {Ui.ACCENT, 0xFF3A3A3C};
         for (int i = 0; i < Math.min(2, events.size()); i++) {
             Event e = events.get(i);
             String when = e.allDay ? L.t("cały dzień", "all day")
@@ -410,6 +396,9 @@ public class HomeActivity extends Activity {
             addEventRow(e.title, when, bars[i]);
         }
     }
+
+    private static final String[] MONTHS_PL = {"stycznia", "lutego", "marca", "kwietnia", "maja",
+            "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"};
 
     private android.graphics.Typeface Typeface700() {
         return android.graphics.Typeface.create(Ui.body(), 700, false);
@@ -430,7 +419,7 @@ public class HomeActivity extends Activity {
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         txt.addView(t);
-        TextView s = Ui.text(this, sub, 13, Ui.TEXT_DIM, Ui.body());
+        TextView s = Ui.text(this, sub, 13, GRAY, Ui.body());
         s.setSingleLine(true);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -444,15 +433,6 @@ public class HomeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.topMargin = Ui.u(12);
         card.addView(row, rlp);
-    }
-
-    private static String plural(int n) {
-        if (!L.pl()) return n == 0 ? "No events" : n == 1 ? "1 event" : n + " events";
-        if (n == 0) return "Brak wydarzeń";
-        if (n == 1) return "1 wydarzenie";
-        int d = n % 10, h = n % 100;
-        if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return n + " wydarzenia";
-        return n + " wydarzeń";
     }
 
     private List<Event> todaysEvents(Calendar now) {
@@ -486,12 +466,20 @@ public class HomeActivity extends Activity {
     // --------------------------------------------------------------- drawer
 
     private FrameLayout buildDrawer() {
+        // Figma "Szuflada aplikacji": a dark sheet with round top corners over the wallpaper.
         FrameLayout d = new FrameLayout(this);
-        d.setBackgroundColor(0xF5050506); // the drop's black
-        d.setClickable(true);
+        d.setBackgroundColor(0x66000000);
+        d.setOnClickListener(v -> closeDrawer());
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.setClickable(true);
+        GradientDrawable sh = new GradientDrawable();
+        sh.setColor(0xF50A0A0B);
+        float rr = Ui.uf(30);
+        sh.setCornerRadii(new float[] {rr, rr, rr, rr, 0, 0, 0, 0});
+        col.setBackground(sh);
+        sheet = col;
 
         // Grab handle: swipe down anywhere at the top of the list to close.
         View handle = new View(this);
@@ -501,7 +489,7 @@ public class HomeActivity extends Activity {
         handle.setBackground(hd);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(Ui.u(40), Ui.u(5));
         hlp.gravity = Gravity.CENTER_HORIZONTAL;
-        hlp.topMargin = Ui.u(2);
+        hlp.topMargin = 0;
         col.addView(handle, hlp);
 
         // Search pill in the drop style: black liquid, thin rim, accent glass.
@@ -530,6 +518,8 @@ public class HomeActivity extends Activity {
         search.setBackground(null);
         search.setPadding(Ui.u(12), 0, Ui.u(8), 0);
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+        search.setOnFocusChangeListener((v, has) -> pb.setStroke(Math.max(1, Ui.u(has ? 1.5f : 1f)),
+                has ? Ui.ACCENT : 0xFF2A2A2B));
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
@@ -545,16 +535,47 @@ public class HomeActivity extends Activity {
         pill.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.u(52));
-        slp.topMargin = Ui.u(12);
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.u(46));
+        slp.topMargin = Ui.u(14);
         col.addView(pill, slp);
+
+        // Best match: the first result as a wide card, Enter opens it.
+        bestLabel = section(L.t("NAJLEPSZE TRAFIENIE", "TOP HIT"));
+        col.addView(bestLabel);
+        bestHit = new LinearLayout(this);
+        bestHit.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable bh = new GradientDrawable();
+        bh.setColor(DropIcon.TILE_SHEET);
+        bh.setCornerRadius(Ui.uf(20));
+        bestHit.setBackground(bh);
+        bestHit.setPadding(Ui.u(12), Ui.u(10), Ui.u(12), Ui.u(10));
+        bestIcon = new ImageView(this);
+        bestHit.addView(bestIcon, new LinearLayout.LayoutParams(Ui.u(42), Ui.u(42)));
+        LinearLayout bt = new LinearLayout(this);
+        bt.setOrientation(LinearLayout.VERTICAL);
+        bestName = Ui.text(this, "", 16, Color.WHITE, Ui.semi());
+        bestName.setSingleLine(true);
+        bt.addView(bestName);
+        TextView open = Ui.text(this, L.t("Otwórz · Enter", "Open · Enter"), 12, GRAY, Ui.body());
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        olp.topMargin = Ui.u(3);
+        bt.addView(open, olp);
+        LinearLayout.LayoutParams btl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        btl.leftMargin = Ui.u(14);
+        bestHit.addView(bt, btl);
+        bestHit.setOnClickListener(v -> {
+            if (adapter.getCount() > 0) { start(adapter.getItem(0).launch); closeDrawer(); }
+        });
+        col.addView(bestHit);
+        col.addView(section(L.t("WSZYSTKIE APLIKACJE", "ALL APPS")));
 
         drawerGrid = new GridView(this);
         drawerGrid.setNumColumns(4);
         drawerGrid.setVerticalSpacing(Ui.u(22));
         drawerGrid.setVerticalScrollBarEnabled(false);
         drawerGrid.setSelector(new android.graphics.drawable.ColorDrawable(0));
-        drawerGrid.setPadding(0, Ui.u(18), 0, Ui.u(24));
+        drawerGrid.setPadding(0, Ui.u(10), 0, Ui.u(24));
         drawerGrid.setClipToPadding(false);
         drawerGrid.setAdapter(adapter);
         drawerGrid.setOnItemClickListener((parent, v, pos, id) -> {
@@ -578,6 +599,29 @@ public class HomeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         d.addView(col, match());
         return d;
+    }
+
+    private TextView section(String s) {
+        TextView t = Ui.text(this, s, 11, GRAY, Ui.semi());
+        t.setLetterSpacing(0.06f);
+        t.setPadding(Ui.u(8), Ui.u(18), 0, Ui.u(8));
+        return t;
+    }
+
+    private void updateBestHit(String q) {
+        boolean show = !q.trim().isEmpty() && adapter.getCount() > 0;
+        bestLabel.setVisibility(show ? View.VISIBLE : View.GONE);
+        bestHit.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        App a = adapter.getItem(0);
+        bestName.setText(a.label);
+        bestIcon.setImageDrawable(DropIcon.of(this, a.pkg, fresh(a.raw), 0xFF050506));
+    }
+
+    private static android.graphics.drawable.Drawable fresh(android.graphics.drawable.Drawable d) {
+        if (d == null) return null;
+        android.graphics.drawable.Drawable.ConstantState cs = d.getConstantState();
+        return cs != null ? cs.newDrawable().mutate() : d;
     }
 
     // ---------------------------------------------------------------- pages
@@ -655,7 +699,7 @@ public class HomeActivity extends Activity {
             android.graphics.drawable.Drawable icon = null;
             String label = null;
             for (App a : allApps) if (comp.equals(a.launch.getComponent().flattenToString())) {
-                icon = a.icon; label = a.label;
+                icon = fresh(a.raw); label = a.label;
             }
             try {
                 if (icon == null) icon = pm.getActivityIcon(cn);
@@ -667,8 +711,8 @@ public class HomeActivity extends Activity {
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(Gravity.CENTER_HORIZONTAL);
             ImageView iv = new ImageView(this);
-            iv.setImageDrawable(icon);
-            cell.addView(iv, new LinearLayout.LayoutParams(Ui.u(58), Ui.u(58)));
+            iv.setImageDrawable(DropIcon.of(this, cn.getPackageName(), icon, DropIcon.TILE_HOME));
+            cell.addView(iv, new LinearLayout.LayoutParams(Ui.u(64), Ui.u(64)));
             TextView t = Ui.text(this, label, 12, Color.WHITE, Ui.medium());
             t.setShadowLayer(Ui.uf(2), 0, Ui.uf(1), 0x66000000);
             t.setGravity(Gravity.CENTER);
@@ -712,13 +756,14 @@ public class HomeActivity extends Activity {
         int n = pager.getChildCount();
         dots.setVisibility(n > 1 ? View.VISIBLE : View.INVISIBLE);
         for (int i = 0; i < n; i++) {
+            boolean on = i == pager.page();
             View d = new View(this);
             GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(i == pager.page() ? Color.WHITE : 0x66FFFFFF);
+            g.setCornerRadius(Ui.uf(3));
+            g.setColor(on ? Ui.ACCENT : 0x73FFFFFF);
             d.setBackground(g);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.u(7), Ui.u(7));
-            lp.leftMargin = lp.rightMargin = Ui.u(4);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.u(on ? 18 : 5), Ui.u(5));
+            lp.leftMargin = lp.rightMargin = Ui.u(3);
             dots.addView(d, lp);
         }
     }
@@ -726,7 +771,7 @@ public class HomeActivity extends Activity {
     /** One launcher entry, read once and kept, so opening the drawer costs nothing. */
     private static final class App {
         String label, key, pkg;
-        android.graphics.drawable.Drawable icon;
+        android.graphics.drawable.Drawable raw, icon;
         Intent launch;
     }
 
@@ -749,7 +794,8 @@ public class HomeActivity extends Activity {
                 a.label = ri.loadLabel(pm).toString();
                 a.key = a.label.toLowerCase(L.locale());
                 a.pkg = ri.activityInfo.packageName;
-                a.icon = ri.loadIcon(pm);
+                a.raw = ri.loadIcon(pm);
+                a.icon = DropIcon.of(this, a.pkg, fresh(a.raw), DropIcon.TILE_SHEET);
                 a.launch = new Intent(Intent.ACTION_MAIN)
                         .addCategory(Intent.CATEGORY_LAUNCHER)
                         .setClassName(a.pkg, ri.activityInfo.name);
@@ -785,7 +831,14 @@ public class HomeActivity extends Activity {
             String q = query.trim().toLowerCase(L.locale());
             shown.clear();
             for (App a : allApps) if (q.isEmpty() || a.key.contains(q)) shown.add(a);
+            // Names that start with the query come first.
+            if (!q.isEmpty()) {
+                List<App> starts = new ArrayList<>(), rest = new ArrayList<>();
+                for (App a : shown) (a.key.startsWith(q) ? starts : rest).add(a);
+                shown.clear(); shown.addAll(starts); shown.addAll(rest);
+            }
             notifyDataSetChanged();
+            if (bestHit != null) updateBestHit(query);
         }
 
         @Override public int getCount() { return shown.size(); }
@@ -800,7 +853,7 @@ public class HomeActivity extends Activity {
                 cell.setOrientation(LinearLayout.VERTICAL);
                 cell.setGravity(Gravity.CENTER_HORIZONTAL);
                 ImageView icon = new ImageView(c);
-                cell.addView(icon, new LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)));
+                cell.addView(icon, new LinearLayout.LayoutParams(Ui.u(60), Ui.u(60)));
                 TextView t = Ui.text(c, "", 12, Color.WHITE, Ui.medium());
                 t.setSingleLine(true);
                 t.setEllipsize(android.text.TextUtils.TruncateAt.END);
