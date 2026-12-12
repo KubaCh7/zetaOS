@@ -37,7 +37,7 @@ public class SystemSettingsActivity extends ZetaPage {
         TextView h = text(L.t("Szukaj w ustawieniach", "Search settings"), 16, GRAY, body);
         h.setPadding(px(12), 0, 0, 0);
         s.addView(h);
-        s.setOnClickListener(v -> open("com.android.settings.action.SETTINGS_SEARCH"));
+        s.setOnClickListener(v -> startActivity(new Intent(this, SettingsSearchActivity.class)));
         root.addView(s, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(48)));
 
         LinearLayout g = group();
