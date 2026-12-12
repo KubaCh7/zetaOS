@@ -34,3 +34,9 @@ PRODUCT_PACKAGES += \
 # Calendar access for the home screen, granted on first boot
 PRODUCT_COPY_FILES += \
     vendor/zetaos/permissions/default-permissions-zetaos.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-zetaos.xml
+
+# Liquid glass: SurfaceFlinger blurs behind the shade, quick settings and zetaOS panels.
+# Too slow on a given device? adb shell setprop persist.sys.sf.disable_blurs 1, then reboot.
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.surface_flinger.supports_background_blur=1 \
+    ro.sf.blurs_are_expensive=1

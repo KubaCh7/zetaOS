@@ -31,7 +31,7 @@ public class SystemSettingsActivity extends ZetaPage {
         // Search pill: Android's settings search.
         LinearLayout s = new LinearLayout(this);
         s.setGravity(Gravity.CENTER_VERTICAL);
-        s.setBackground(round(CARD, 24));
+        s.setBackground(glass(24));
         s.setPadding(px(16), 0, px(16), 0);
         s.addView(glyph(R.drawable.g_search, GOLD), new LinearLayout.LayoutParams(px(20), px(20)));
         TextView h = text(L.t("Szukaj w ustawieniach", "Search settings"), 16, GRAY, body);
@@ -41,33 +41,33 @@ public class SystemSettingsActivity extends ZetaPage {
         root.addView(s, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(48)));
 
         LinearLayout g = group();
-        wifi = linkRow(g, R.drawable.g_wifi, "Wi-Fi", null, "", false, () -> open(Settings.ACTION_WIFI_SETTINGS));
-        bt = linkRow(g, R.drawable.g_bt, "Bluetooth", null, "", false, () -> open(Settings.ACTION_BLUETOOTH_SETTINGS));
+        wifi = linkRow(g, R.drawable.g_wifi, "Wi-Fi", null, "", false, () -> startActivity(new Intent(this, WifiActivity.class)));
+        bt = linkRow(g, R.drawable.g_bt, "Bluetooth", null, "", false, () -> startActivity(new Intent(this, BluetoothActivity.class)));
 
         g = group();
         linkRow(g, R.drawable.g_drop, L.t("Kropla", "Drop"), L.t("Styl systemu, głośność, animacje",
                 "System style, volume, animations"), null, true,
                 () -> startActivity(new Intent(this, SettingsActivity.class)));
         linkRow(g, R.drawable.g_bell, L.t("Powiadomienia", "Notifications"), null, null, false,
-                () -> open("android.settings.NOTIFICATION_SETTINGS"));
+                () -> startActivity(new Intent(this, NotificationsActivity.class)));
         linkRow(g, R.drawable.g_speaker, L.t("Dźwięk", "Sound"), null, null, false,
                 () -> startActivity(new Intent(this, SoundActivity.class)));
         linkRow(g, R.drawable.g_sun, L.t("Wyświetlacz", "Display"), null, null, false,
-                () -> open(Settings.ACTION_DISPLAY_SETTINGS));
+                () -> startActivity(new Intent(this, DisplayActivity.class)));
         battery = linkRow(g, R.drawable.g_battery, L.t("Bateria", "Battery"), null, "", false,
-                () -> open(Intent.ACTION_POWER_USAGE_SUMMARY));
+                () -> startActivity(new Intent(this, BatteryActivity.class)));
 
         g = group();
-        linkRow(g, R.drawable.g_lock, L.t("Zabezpieczenia", "Security"), null, null, false,
-                () -> open(Settings.ACTION_SECURITY_SETTINGS));
+        linkRow(g, R.drawable.g_shield, L.t("Zabezpieczenia", "Security"), null, null, false,
+                () -> startActivity(new Intent(this, SecurityActivity.class)));
         linkRow(g, R.drawable.g_apps, L.t("Aplikacje", "Apps"), null, null, false,
-                () -> open(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
+                () -> startActivity(new Intent(this, AppsActivity.class)));
         String lang = java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.getDefault());
         if (!lang.isEmpty()) lang = Character.toUpperCase(lang.charAt(0)) + lang.substring(1);
         linkRow(g, R.drawable.g_lang, L.t("Język", "Language"), null, lang, false,
                 () -> open(Settings.ACTION_LOCALE_SETTINGS));
         linkRow(g, R.drawable.g_info, L.t("O telefonie", "About phone"), null, "zetaOS 1.0", false,
-                () -> open(Settings.ACTION_DEVICE_INFO_SETTINGS));
+                () -> startActivity(new Intent(this, AboutActivity.class)));
 
         g = group();
         linkRow(g, R.drawable.g_gear, L.t("Wszystkie ustawienia Androida", "All Android settings"), null, null, false,

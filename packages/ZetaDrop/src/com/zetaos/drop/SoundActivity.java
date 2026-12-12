@@ -30,7 +30,7 @@ public class SoundActivity extends ZetaPage {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(round(CARD, 22));
+        card.setBackground(glass(22));
         card.setPadding(px(16), px(6), px(16), px(18));
         root.addView(card, fill());
         String[] names = {L.t("Multimedia", "Media"), L.t("Dzwonek", "Ring"),

@@ -81,7 +81,8 @@ public class HomeActivity extends Activity {
         super.onCreate(savedInstanceState);
         Ui.readAccent(this);
         Ui.init(this);
-        DropIcon.apple = "apple".equals(getSharedPreferences("home", MODE_PRIVATE).getString("icons", "drop"));
+        DropIcon.setStyle(getSharedPreferences("home", MODE_PRIVATE).getString("icons", "drop"));
+        loadGlass();
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
@@ -101,6 +102,7 @@ public class HomeActivity extends Activity {
         pf.addAction(Intent.ACTION_PACKAGE_CHANGED);
         pf.addDataScheme("package");
         registerReceiver(packages, pf);
+        registerReceiver(wallpaper, new IntentFilter(Intent.ACTION_WALLPAPER_CHANGED));
         loadAppsAsync(); // ready before the first swipe up
 
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -165,11 +167,99 @@ public class HomeActivity extends Activity {
         if (launched) {
             // Coming back from an app: the home screen settles in, like iOS.
             launched = false;
-            home.setScaleX(1.06f);
-            home.setScaleY(1.06f);
-            home.setAlpha(0f);
+            home.setScaleX(1.04f);
+            home.setScaleY(1.04f);
+            home.setAlpha(0.3f);
             home.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(380)
                     .setInterpolator(EASE).withLayer().start();
+            View from = launchedFrom;
+            launchedFrom = null;
+            if (from != null) root.post(() -> landInto(from));
+        }
+    }
+
+    private View launchedFrom;
+
+    /**
+     * The closed app shrinks back into the icon it came from: a glass window falls from
+     * the middle of the screen onto the icon, the icon lands with a small bounce.
+     */
+    private void landInto(View from) {
+        if (!from.isShown() || from.getWidth() == 0) return;
+        View target = from;
+        android.graphics.drawable.Drawable icon = null;
+        if (from instanceof ViewGroup && ((ViewGroup) from).getChildCount() > 0
+                && ((ViewGroup) from).getChildAt(0) instanceof ImageView) {
+            target = ((ViewGroup) from).getChildAt(0);
+            icon = ((ImageView) target).getDrawable();
+        }
+        int[] rl = new int[2], tl = new int[2];
+        root.getLocationOnScreen(rl);
+        target.getLocationOnScreen(tl);
+        float tx = tl[0] - rl[0], ty = tl[1] - rl[1], tw = target.getWidth(), th = target.getHeight();
+        float W = root.getWidth(), H = root.getHeight();
+
+        // the "window": a glass card the size of the screen's middle
+        View win = new View(this);
+        float r = Math.min(tw, th) * 0.28f;
+        win.setBackground(Glass.panel(0x33FFFFFF, r));
+        float sw = W * 0.86f, sh = H * 0.7f;
+        FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(Math.round(tw), Math.round(th));
+        root.addView(win, wl);
+        win.setPivotX(0);
+        win.setPivotY(0);
+        win.setX((W - sw) / 2);
+        win.setY((H - sh) / 2);
+        win.setScaleX(sw / tw);
+        win.setScaleY(sh / th);
+        win.setAlpha(0.95f);
+        win.animate().x(tx).y(ty).scaleX(1f).scaleY(1f).alpha(0f).setDuration(420)
+                .setInterpolator(EASE).withEndAction(() -> root.removeView(win)).start();
+
+        if (icon != null) {
+            ImageView ghost = new ImageView(this);
+            ghost.setImageDrawable(icon.getConstantState() != null
+                    ? icon.getConstantState().newDrawable().mutate() : icon);
+            root.addView(ghost, new FrameLayout.LayoutParams(Math.round(tw), Math.round(th)));
+            ghost.setX(W / 2 - tw / 2);
+            ghost.setY(H / 2 - th / 2);
+            ghost.setScaleX(2.4f);
+            ghost.setScaleY(2.4f);
+            ghost.setAlpha(0f);
+            final View t = target;
+            t.setAlpha(0f);
+            ghost.animate().x(tx).y(ty).scaleX(1f).scaleY(1f).alpha(1f).setDuration(420)
+                    .setInterpolator(EASE).withEndAction(() -> {
+                        t.setAlpha(1f);
+                        root.removeView(ghost);
+                        t.setScaleX(0.9f);
+                        t.setScaleY(0.9f);
+                        t.animate().scaleX(1f).scaleY(1f).setDuration(260)
+                                .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start();
+                    }).start();
+        }
+    }
+
+    private final android.content.BroadcastReceiver wallpaper = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) {
+            Glass.reset();
+            loadGlass();
+        }
+    };
+
+    /** Blurs the wallpaper off the main thread, then repaints the glass. */
+    private void loadGlass() {
+        new Thread(() -> {
+            Glass.backdrop(getApplicationContext());
+            runOnUiThread(() -> { if (root != null) invalidateAll(root); });
+        }).start();
+    }
+
+    private static void invalidateAll(View v) {
+        v.invalidate();
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) invalidateAll(g.getChildAt(i));
         }
     }
 
@@ -194,15 +284,18 @@ public class HomeActivity extends Activity {
     /** Long press on an empty spot: icon look, wallpaper, drop settings. */
     private boolean homeMenu(View anchor) {
         android.widget.PopupMenu m = new android.widget.PopupMenu(this, anchor);
-        m.getMenu().add(0, 1, 0, (DropIcon.apple ? "  " : "✓ ") + L.t("Ikony: Kropla (Figma)", "Icons: Drop (Figma)"));
-        m.getMenu().add(0, 2, 1, (DropIcon.apple ? "✓ " : "  ") + L.t("Ikony: Apple", "Icons: Apple"));
-        m.getMenu().add(0, 3, 2, L.t("Tapeta", "Wallpaper"));
-        m.getMenu().add(0, 4, 3, L.t("Ustawienia kropli", "Drop settings"));
+        String[] looks = {"drop", "apple", "glass", "dark"};
+        String[] names = {L.t("Ikony: Kropla (złote)", "Icons: Drop (gold)"), L.t("Ikony: Apple (kolorowe)", "Icons: Apple (color)"),
+                L.t("Ikony: Szkło (liquid glass)", "Icons: Glass (liquid glass)"), L.t("Ikony: Ciemne (iOS 18)", "Icons: Dark (iOS 18)")};
+        String cur = DropIcon.styleName();
+        for (int i = 0; i < 4; i++) m.getMenu().add(0, 10 + i, i, (looks[i].equals(cur) ? "✓ " : "    ") + names[i]);
+        m.getMenu().add(0, 3, 5, L.t("Tapeta", "Wallpaper"));
+        m.getMenu().add(0, 4, 6, L.t("Ustawienia kropli", "Drop settings"));
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
-                case 1: case 2:
+                case 10: case 11: case 12: case 13:
                     getSharedPreferences("home", MODE_PRIVATE).edit()
-                            .putString("icons", item.getItemId() == 2 ? "apple" : "drop").commit();
+                            .putString("icons", looks[item.getItemId() - 10]).commit();
                     recreate();
                     break;
                 case 3:
@@ -222,6 +315,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(packages);
+        unregisterReceiver(wallpaper);
         super.onDestroy();
     }
 
@@ -264,10 +358,8 @@ public class HomeActivity extends Activity {
 
         card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(0xE0050506); // the drop's black over the wallpaper
-        cardBg.setCornerRadius(Ui.uf(24));
-        card.setBackground(cardBg);
+        // liquid glass: the blurred wallpaper under it, a dark film for the text, a lit rim
+        card.setBackground(Glass.sampled(this, card, 0x59000000, Ui.uf(26)));
         card.setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(18));
         card.setOnClickListener(v -> launchSlot(CALENDAR, v));
         first.addView(card);
@@ -300,11 +392,7 @@ public class HomeActivity extends Activity {
         // Search pill, as in Figma: the drop's black, thin rim, accent magnifier.
         LinearLayout pill = new LinearLayout(this);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(0xF00D0D0F);
-        pillBg.setStroke(Math.max(1, Ui.u(1)), 0xFF2A2A2B);
-        pillBg.setCornerRadius(Ui.uf(22));
-        pill.setBackground(pillBg);
+        pill.setBackground(Glass.sampled(this, pill, 0x4D000000, Ui.uf(22)));
         pill.setPadding(Ui.u(16), 0, Ui.u(16), 0);
         ImageView mag = new ImageView(this);
         mag.setImageResource(R.drawable.ic_search);
@@ -403,6 +491,7 @@ public class HomeActivity extends Activity {
                         from, 0, 0, from.getWidth(), from.getHeight());
                 startActivity(i, o.toBundle());
                 launched = true;
+                launchedFrom = from;
             } else startActivity(i);
         } catch (ActivityNotFoundException | SecurityException e) {
             android.widget.Toast.makeText(this, L.t("Brak aplikacji", "No app for this"), android.widget.Toast.LENGTH_SHORT).show();
@@ -538,17 +627,14 @@ public class HomeActivity extends Activity {
     private FrameLayout buildDrawer() {
         // Figma "Szuflada aplikacji": a dark sheet with round top corners over the wallpaper.
         FrameLayout d = new FrameLayout(this);
-        d.setBackgroundColor(0x66000000);
+        d.setBackgroundColor(0x33000000);
         d.setOnClickListener(v -> closeDrawer());
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClickable(true);
-        GradientDrawable sh = new GradientDrawable();
-        sh.setColor(0xF50A0A0B);
         float rr = Ui.uf(30);
-        sh.setCornerRadii(new float[] {rr, rr, rr, rr, 0, 0, 0, 0});
-        col.setBackground(sh);
+        col.setBackground(Glass.sampled(this, col, 0xB80A0A0B, rr, rr, 0, 0));
         sheet = col;
 
         // Grab handle: swipe down anywhere at the top of the list to close.
@@ -567,7 +653,7 @@ public class HomeActivity extends Activity {
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable pb = new GradientDrawable();
-        pb.setColor(0xFF0D0D0F);
+        pb.setColor(0x40000000);
         pb.setStroke(Math.max(1, Ui.u(1)), 0xFF2A2A2B);
         pb.setCornerRadius(Ui.uf(26));
         pill.setBackground(pb);
@@ -614,10 +700,7 @@ public class HomeActivity extends Activity {
         col.addView(bestLabel);
         bestHit = new LinearLayout(this);
         bestHit.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable bh = new GradientDrawable();
-        bh.setColor(DropIcon.TILE_SHEET);
-        bh.setCornerRadius(Ui.uf(20));
-        bestHit.setBackground(bh);
+        bestHit.setBackground(Glass.panel(0x17FFFFFF, Ui.uf(20)));
         bestHit.setPadding(Ui.u(12), Ui.u(10), Ui.u(12), Ui.u(10));
         bestIcon = new ImageView(this);
         bestHit.addView(bestIcon, new LinearLayout.LayoutParams(Ui.u(42), Ui.u(42)));

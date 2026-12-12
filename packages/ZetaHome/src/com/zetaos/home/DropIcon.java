@@ -18,8 +18,20 @@ import android.graphics.drawable.Drawable;
  * gradient tile, white glyph). Apps without a glyph keep their own icon.
  */
 final class DropIcon extends Drawable {
-    /** True for the colored Apple look. */
+    /** Icon looks, picked by long-pressing the home screen. */
+    static final int KROPLA = 0, APPLE = 1, GLASS = 2, DARK = 3;
+    static int style = KROPLA;
+    /** True for the looks where the app's own icon fills the squircle. */
     static boolean apple;
+
+    static void setStyle(String name) {
+        style = "apple".equals(name) ? APPLE : "glass".equals(name) ? GLASS : "dark".equals(name) ? DARK : KROPLA;
+        apple = style == APPLE || style == DARK;
+    }
+
+    static String styleName() {
+        return style == APPLE ? "apple" : style == GLASS ? "glass" : style == DARK ? "dark" : "drop";
+    }
 
     /** Tile over the wallpaper (home) and on the drawer sheet. */
     static final int TILE_HOME = 0xE6050506;
@@ -27,6 +39,9 @@ final class DropIcon extends Drawable {
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int look = style;
     private final Drawable inner;
     private final boolean glyph;
     private final int top, bottom; // apple gradient, 0 = flat tile color
@@ -47,18 +62,42 @@ final class DropIcon extends Drawable {
         int g = glyphFor(pkg);
         if (g != 0) return glyph(c, g, tile);
         // Apple look: the app's own icon fills the squircle; Kropla look: shrunk onto the tile.
+        if (style == GLASS) return new DropIcon(tile, own, false, 0x40FFFFFF, 0x14FFFFFF);
         return new DropIcon(tile, own, false, apple ? 1 : 0, 0);
     }
 
     static Drawable glyph(Context c, int res, int tile) {
         Drawable d = c.getDrawable(res).mutate();
-        if (!apple) {
-            d.setTint(Ui.ACCENT);
-            return new DropIcon(tile, d, true, 0, 0);
-        }
         int[] col = appleColors(res);
-        d.setTint(col[2]);
-        return new DropIcon(tile, d, true, col[0], col[1]);
+        switch (style) {
+            case APPLE:
+                d.setTint(col[2]);
+                return new DropIcon(tile, d, true, col[0], col[1]);
+            case GLASS: {
+                // frosted slab tinted with the app's color, white glyph
+                d.setTint(0xFFFFFFFF);
+                return new DropIcon(tile, d, true, (col[1] & 0x00FFFFFF) | 0x66000000,
+                        (col[1] & 0x00FFFFFF) | 0x26000000);
+            }
+            case DARK:
+                // iOS 18 dark: near-black tile, the glyph in the app's color
+                d.setTint(darkGlyph(col));
+                return new DropIcon(tile, d, true, 0xFF2C2C30, 0xFF0C0C0E);
+            default:
+                d.setTint(Ui.ACCENT);
+                return new DropIcon(tile, d, true, 0, 0);
+        }
+    }
+
+    private static float lum(int c) {
+        return (0.299f * ((c >> 16) & 255) + 0.587f * ((c >> 8) & 255) + 0.114f * (c & 255)) / 255f;
+    }
+
+    private static int darkGlyph(int[] col) {
+        if (col[2] != -1 && lum(col[2]) > 0.25f) return col[2];
+        if (lum(col[1]) > 0.25f && lum(col[1]) < 0.92f) return col[1];
+        if (lum(col[0]) > 0.25f && lum(col[0]) < 0.92f) return col[0];
+        return 0xFFFFFFFF;
     }
 
     /** Top, bottom and glyph color of each tile in the Apple look. */
@@ -124,7 +163,17 @@ final class DropIcon extends Drawable {
         if (top != 0 && bottom != 0) {
             fill.setShader(new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP));
         }
-        float k = glyph ? (apple ? 0.5f : 0.42f) : (apple ? 1f : 0.66f);
+        if (look == GLASS || look == DARK) {
+            float w = Math.max(1f, b.width() / 48f);
+            rim.setStyle(Paint.Style.STROKE);
+            rim.setStrokeWidth(w);
+            rim.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom,
+                    new int[] {look == GLASS ? 0xCCFFFFFF : 0x59FFFFFF, 0x14FFFFFF, look == GLASS ? 0x66FFFFFF : 0x26FFFFFF},
+                    new float[] {0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            sheen.setShader(new LinearGradient(0, b.top, 0, b.top + b.height() * 0.5f,
+                    look == GLASS ? 0x40FFFFFF : 0x14FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        }
+        float k = glyph ? (look == KROPLA ? 0.42f : 0.5f) : (apple ? 1f : 0.66f);
         int s = Math.round(b.width() * k);
         int l = b.left + (b.width() - s) / 2, t = b.top + (b.height() - s) / 2;
         if (inner != null) inner.setBounds(l, t, l + s, t + s);
@@ -150,8 +199,10 @@ final class DropIcon extends Drawable {
             if (ad.getBackground() != null) ad.getBackground().draw(c);
             if (ad.getForeground() != null) ad.getForeground().draw(c);
         } else if (inner != null) inner.draw(c);
-        if (apple && !ownFull) c.drawRect(r.left, r.top, r.right, r.top + Math.max(1f, r.height() / 64f), shine);
+        if (look == APPLE && !ownFull) c.drawRect(r.left, r.top, r.right, r.top + Math.max(1f, r.height() / 64f), shine);
+        if (look == GLASS || look == DARK) c.drawRect(r, sheen);
         c.restore();
+        if (look == GLASS || look == DARK) c.drawPath(shape, rim);
     }
 
     @Override public void setAlpha(int a) { fill.setAlpha(a); }

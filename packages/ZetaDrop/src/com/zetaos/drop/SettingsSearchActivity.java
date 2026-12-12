@@ -43,7 +43,7 @@ public class SettingsSearchActivity extends ZetaPage {
 
         LinearLayout pill = new LinearLayout(this);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable pb = round(0xFF0D0D0F, 24);
+        GradientDrawable pb = round(0x33000000, 24);
         pb.setStroke(px(1.5f), GOLD);
         pill.setBackground(pb);
         pill.setPadding(px(16), 0, px(12), 0);
@@ -120,7 +120,7 @@ public class SettingsSearchActivity extends ZetaPage {
     private LinearLayout groupIn(LinearLayout parent) {
         LinearLayout g = new LinearLayout(this);
         g.setOrientation(LinearLayout.VERTICAL);
-        g.setBackground(round(CARD, 22));
+        g.setBackground(glass(22));
         g.setClipToOutline(true);
         LinearLayout.LayoutParams lp = fill();
         lp.topMargin = px(12);
@@ -146,25 +146,25 @@ public class SettingsSearchActivity extends ZetaPage {
         Runnable sound = () -> startActivity(new Intent(this, SoundActivity.class));
         add("Kropla", "Drop", "Styl, kolor, animacje", "Style, color, animations", R.drawable.g_drop,
                 "dynamic island wyspa styl zloty czarny kolorowy wlasny kolor animacja rozmiar", drop);
-        act("Wi-Fi", "Wi-Fi", "Sieć i internet", "Network", R.drawable.g_wifi, "siec internet wifi wlan", Settings.ACTION_WIFI_SETTINGS);
-        act("Bluetooth", "Bluetooth", "Połączone urządzenia", "Connected devices", R.drawable.g_bt,
-                "sluchawki glosnik parowanie bt", Settings.ACTION_BLUETOOTH_SETTINGS);
+        add("Wi-Fi", "Wi-Fi", "Sieć i internet", "Network", R.drawable.g_wifi, "siec internet wifi wlan", () -> startActivity(new Intent(this, WifiActivity.class)));
+        add("Bluetooth", "Bluetooth", "Połączone urządzenia", "Connected devices", R.drawable.g_bt,
+                "sluchawki glosnik parowanie bt", () -> startActivity(new Intent(this, BluetoothActivity.class)));
         add("Głośność", "Volume", "Dźwięk", "Sound", R.drawable.g_speaker, "glosnosc muzyka multimedia ciszej glosniej", sound);
         add("Dzwonek", "Ringtone", "Dźwięk", "Sound", R.drawable.g_phone, "dzwonek melodia polaczenie wibracje", sound);
         act("Nie przeszkadzać", "Do not disturb", "Dźwięk", "Sound", R.drawable.g_moon, "cisza dnd wyciszenie", "android.settings.ZEN_MODE_SETTINGS");
-        act("Powiadomienia", "Notifications", "Aplikacje", "Apps", R.drawable.g_bell, "powiadomienia alerty", "android.settings.NOTIFICATION_SETTINGS");
-        act("Jasność", "Brightness", "Wyświetlacz", "Display", R.drawable.g_sun, "jasnosc ekran adaptacyjna", Settings.ACTION_DISPLAY_SETTINGS);
-        act("Wyświetlacz", "Display", "Ekran", "Screen", R.drawable.g_display, "ekran wygaszanie czcionka rozmiar", Settings.ACTION_DISPLAY_SETTINGS);
-        act("Tryb ciemny", "Dark theme", "Wyświetlacz", "Display", R.drawable.g_moon, "ciemny motyw dark", "android.settings.DARK_THEME_SETTINGS");
+        add("Powiadomienia", "Notifications", "Ustawienia", "Settings", R.drawable.g_bell, "powiadomienia alerty", () -> startActivity(new Intent(this, NotificationsActivity.class)));
+        add("Jasność", "Brightness", "Wyświetlacz", "Display", R.drawable.g_sun, "jasnosc ekran adaptacyjna", () -> startActivity(new Intent(this, DisplayActivity.class)));
+        add("Wyświetlacz", "Display", "Ekran", "Screen", R.drawable.g_display, "ekran wygaszanie czcionka rozmiar obracanie", () -> startActivity(new Intent(this, DisplayActivity.class)));
+        add("Tryb ciemny", "Dark theme", "Wyświetlacz", "Display", R.drawable.g_moon, "ciemny motyw dark", () -> startActivity(new Intent(this, DisplayActivity.class)));
         add("Tapeta", "Wallpaper", "Wygląd", "Look", R.drawable.g_display, "tapeta tlo wallpaper",
                 () -> open(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), L.t("Tapeta", "Wallpaper"))));
-        act("Bateria", "Battery", "Zużycie energii", "Power use", R.drawable.g_battery, "bateria energia procent", Intent.ACTION_POWER_USAGE_SUMMARY);
-        act("Oszczędzanie baterii", "Battery saver", "Bateria", "Battery", R.drawable.g_low, "oszczedzanie tryb", Settings.ACTION_BATTERY_SAVER_SETTINGS);
+        add("Bateria", "Battery", "Zużycie energii", "Power use", R.drawable.g_battery, "bateria energia procent temperatura", () -> startActivity(new Intent(this, BatteryActivity.class)));
+        add("Oszczędzanie baterii", "Battery saver", "Bateria", "Battery", R.drawable.g_low, "oszczedzanie tryb", () -> startActivity(new Intent(this, BatteryActivity.class)));
         act("Pamięć", "Storage", "Urządzenie", "Device", R.drawable.g_apps, "pamiec miejsce pliki storage", Settings.ACTION_INTERNAL_STORAGE_SETTINGS);
-        act("Aplikacje", "Apps", "Wszystkie aplikacje", "All apps", R.drawable.g_apps, "aplikacje apki odinstaluj", Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS);
+        add("Aplikacje", "Apps", "Wszystkie aplikacje", "All apps", R.drawable.g_apps, "aplikacje apki odinstaluj", () -> startActivity(new Intent(this, AppsActivity.class)));
         act("Domyślne aplikacje", "Default apps", "Aplikacje", "Apps", R.drawable.g_apps, "domyslne przegladarka launcher ekran glowny", Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS);
         act("Uprawnienia", "Permissions", "Prywatność", "Privacy", R.drawable.g_lock, "uprawnienia aparat mikrofon", "android.intent.action.MANAGE_PERMISSIONS");
-        act("Blokada ekranu", "Screen lock", "Zabezpieczenia", "Security", R.drawable.g_lock, "pin haslo wzor odcisk palca", Settings.ACTION_SECURITY_SETTINGS);
+        add("Zabezpieczenia", "Security", "Blokada, odcisk palca", "Lock, fingerprint", R.drawable.g_shield, "blokada ekranu pin haslo wzor odcisk palca security", () -> startActivity(new Intent(this, SecurityActivity.class)));
         act("Prywatność", "Privacy", "Zabezpieczenia", "Security", R.drawable.g_lock, "prywatnosc", Settings.ACTION_PRIVACY_SETTINGS);
         act("Lokalizacja", "Location", "Prywatność", "Privacy", R.drawable.g_location, "gps lokalizacja", Settings.ACTION_LOCATION_SOURCE_SETTINGS);
         act("Tryb samolotowy", "Airplane mode", "Sieć", "Network", R.drawable.g_plane, "samolot", Settings.ACTION_AIRPLANE_MODE_SETTINGS);
@@ -176,7 +176,7 @@ public class SettingsSearchActivity extends ZetaPage {
         act("Język", "Language", "System", "System", R.drawable.g_lang, "jezyk polski angielski", Settings.ACTION_LOCALE_SETTINGS);
         act("Klawiatura", "Keyboard", "System", "System", R.drawable.g_lang, "klawiatura pisanie", Settings.ACTION_INPUT_METHOD_SETTINGS);
         act("Data i godzina", "Date and time", "System", "System", R.drawable.g_clock, "data godzina strefa czas", Settings.ACTION_DATE_SETTINGS);
-        act("O telefonie", "About phone", "zetaOS 1.0", "zetaOS 1.0", R.drawable.g_info, "wersja telefon model android", Settings.ACTION_DEVICE_INFO_SETTINGS);
+        add("O telefonie", "About phone", "zetaOS 1.0", "zetaOS 1.0", R.drawable.g_info, "wersja telefon model android ram procesor", () -> startActivity(new Intent(this, AboutActivity.class)));
         act("Opcje programisty", "Developer options", "System", "System", R.drawable.g_gear, "programista debugowanie usb adb", Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
     }
 }

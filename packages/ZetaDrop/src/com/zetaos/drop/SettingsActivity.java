@@ -27,8 +27,8 @@ import android.widget.TextView;
 /** "Kropla" settings, drawn after the Figma mockup "System · 07 Ustawienia · Kropla". */
 public class SettingsActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
 
-    private static final int BG = 0xFF000000, CARD = 0xFF1C1C1E, LIQ = 0xFF050506;
-    private static final int SEP = 0xFF2C2C2E, GRAY = 0xFF8E8E93, CHEV = 0xFF5A5A5E;
+    private static final int BG = 0xFF000000, CARD = 0x1AFFFFFF, LIQ = 0xFF050506;
+    private static final int SEP = 0x1FFFFFFF, GRAY = 0xFF8E8E93, CHEV = 0xFF5A5A5E;
     private static final int G1 = 0xFFF0D79E, G2 = 0xFFA8844F, GOLD = 0xFFF2D18F, INK = 0xFF1F170A;
 
     private SharedPreferences prefs;
@@ -49,11 +49,15 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
         medium = Typeface.create("zeta-body-medium", Typeface.NORMAL);
         semi = Typeface.create(medium, 600, false);
         bold = Typeface.create(Typeface.create("zeta-headline", Typeface.BOLD), 700, false);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        getWindow().setBackgroundDrawable(Glass.page(this, 0x8C000000));
+        getWindow().setStatusBarColor(0);
+        getWindow().setNavigationBarColor(0);
+        getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
+        scroll.setFitsSystemWindows(true);
+        scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -86,7 +90,7 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
         root.addView(styles, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(112)));
         swatches = new LinearLayout(this);
         swatches.setGravity(Gravity.CENTER_VERTICAL);
-        swatches.setBackground(round(CARD, 22));
+        swatches.setBackground(Glass.panel(0x17FFFFFF, px(22)));
         swatches.setPadding(px(10), 0, px(10), 0);
         LinearLayout.LayoutParams swl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(56));
         swl.topMargin = px(10);
@@ -222,7 +226,7 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
     private LinearLayout group() {
         LinearLayout g = new LinearLayout(this);
         g.setOrientation(LinearLayout.VERTICAL);
-        g.setBackground(round(CARD, 22));
+        g.setBackground(Glass.panel(0x17FFFFFF, px(22)));
         g.setClipToOutline(true);
         root.addView(g, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return g;
@@ -337,7 +341,7 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
     /** Segmented control: the chosen option is a capsule in the accent. */
     private void segmented(String key, String def, String[] keys, String[] names) {
         LinearLayout bar = new LinearLayout(this);
-        bar.setBackground(round(CARD, 22));
+        bar.setBackground(Glass.panel(0x17FFFFFF, px(22)));
         bar.setPadding(px(4), px(4), px(4), px(4));
         root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)));
         Runnable fill = () -> {

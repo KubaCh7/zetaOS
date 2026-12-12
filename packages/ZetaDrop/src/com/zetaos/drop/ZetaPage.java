@@ -30,8 +30,8 @@ import android.widget.TextView;
  */
 abstract class ZetaPage extends Activity {
 
-    static final int BG = 0xFF000000, CARD = 0xFF1C1C1E, LIQ = 0xFF050506;
-    static final int SEP = 0xFF2C2C2E, GRAY = 0xFF8E8E93, CHEV = 0xFF5A5A5E;
+    static final int BG = 0xFF000000, CARD = 0x17FFFFFF, LIQ = 0x59000000;
+    static final int SEP = 0x1FFFFFFF, GRAY = 0xFF8E8E93, CHEV = 0xFF5A5A5E;
     static final int G1 = 0xFFF0D79E, G2 = 0xFFA8844F, GOLD = 0xFFF2D18F, INK = 0xFF1F170A;
 
     protected LinearLayout root;
@@ -46,10 +46,14 @@ abstract class ZetaPage extends Activity {
         medium = Typeface.create("zeta-body-medium", Typeface.NORMAL);
         semi = Typeface.create(medium, 600, false);
         bold = Typeface.create(Typeface.create("zeta-headline", Typeface.BOLD), 700, false);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        getWindow().setBackgroundDrawable(Glass.page(this, 0x8C000000));
+        getWindow().setStatusBarColor(0);
+        getWindow().setNavigationBarColor(0);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
+        scroll.setFitsSystemWindows(true);
+        scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -106,6 +110,9 @@ abstract class ZetaPage extends Activity {
         return g;
     }
 
+    /** Liquid glass card over the blurred wallpaper. */
+    Drawable glass(float r) { return Glass.panel(CARD, px(r)); }
+
     GradientDrawable goldGrad(float r) {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {G1, G2});
         g.setCornerRadius(px(r));
@@ -130,8 +137,9 @@ abstract class ZetaPage extends Activity {
     LinearLayout group() {
         LinearLayout g = new LinearLayout(this);
         g.setOrientation(LinearLayout.VERTICAL);
-        g.setBackground(round(CARD, 22));
-        g.setClipToOutline(true);
+        g.setBackground(glass(22));
+        g.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        g.setClipToOutline(false);
         LinearLayout.LayoutParams lp = fill();
         lp.topMargin = px(16);
         root.addView(g, lp);
@@ -188,6 +196,125 @@ abstract class ZetaPage extends Activity {
         r.addView(t, new LinearLayout.LayoutParams(px(50), px(30)));
         r.setOnClickListener(v -> { t.set(!t.on); l.changed(t.on); });
         return t;
+    }
+
+    /** Row with a plain value on the right, nothing to tap. */
+    TextView infoRow(LinearLayout g, int icon, String title, String value) {
+        LinearLayout r = row(g, icon, title, null, false);
+        r.setBackground(null);
+        TextView v = text(value == null ? "" : value, 15, GRAY, body);
+        r.addView(v, wrap());
+        return v;
+    }
+
+    interface Pick { void picked(int i); }
+
+    /** Title over a row of glass pills, one selected (gold). */
+    void segRow(LinearLayout g, String title, String[] opts, int sel, Pick l) {
+        if (g.getChildCount() > 0) {
+            View sep = new View(this);
+            sep.setBackgroundColor(SEP);
+            g.addView(sep, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(px(16), px(14), px(16), px(14));
+        box.addView(text(title, 16, Color.WHITE, medium));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setBackground(round(0x47000000, 14));
+        bar.setPadding(px(3), px(3), px(3), px(3));
+        TextView[] views = new TextView[opts.length];
+        for (int i = 0; i < opts.length; i++) {
+            final int k = i;
+            TextView o = text(opts[i], 13, GRAY, semi);
+            o.setGravity(Gravity.CENTER);
+            o.setOnClickListener(v -> {
+                for (int j = 0; j < views.length; j++) paintSeg(views[j], j == k);
+                l.picked(k);
+            });
+            views[i] = o;
+            paintSeg(o, i == sel);
+            bar.addView(o, new LinearLayout.LayoutParams(0, px(34), 1f));
+        }
+        LinearLayout.LayoutParams bl = fill();
+        bl.topMargin = px(12);
+        box.addView(bar, bl);
+        g.addView(box, fill());
+    }
+
+    private void paintSeg(TextView o, boolean on) {
+        o.setBackground(on ? goldGrad(11) : null);
+        o.setTextColor(on ? INK : GRAY);
+    }
+
+    /** Slider inside a group, with a small title. */
+    Slider sliderRow(LinearLayout g, int icon, String title, float value, Slider.Listener l) {
+        if (g.getChildCount() > 0) {
+            View sep = new View(this);
+            sep.setBackgroundColor(SEP);
+            g.addView(sep, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(px(16), px(14), px(16), px(16));
+        box.addView(text(title, 16, Color.WHITE, medium));
+        Slider s = new Slider(this, icon, value);
+        s.setListener(l);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(44));
+        sl.topMargin = px(12);
+        box.addView(s, sl);
+        g.addView(box, fill());
+        return s;
+    }
+
+    /** Big glass card at the top of a page: glyph, big value, caption. */
+    TextView[] hero(int icon, String big, String caption) {
+        LinearLayout h = new LinearLayout(this);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.setBackground(glass(26));
+        h.setPadding(px(20), px(20), px(20), px(20));
+        FrameLayout pill = new FrameLayout(this);
+        pill.setBackground(goldGrad(18));
+        pill.addView(glyph(icon, INK), new FrameLayout.LayoutParams(px(30), px(30), Gravity.CENTER));
+        h.addView(pill, new LinearLayout.LayoutParams(px(58), px(58)));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        TextView b = text(big, 30, Color.WHITE, bold);
+        TextView c = text(caption, 14, GRAY, body);
+        c.setPadding(0, px(6), 0, 0);
+        tx.addView(b);
+        tx.addView(c);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tl.leftMargin = px(16);
+        h.addView(tx, tl);
+        root.addView(h, fill());
+        return new TextView[] {b, c};
+    }
+
+    /** Small caption under a group. */
+    void note(String s) {
+        TextView t = text(s, 13, GRAY, body);
+        t.setPadding(px(16), px(8), px(16), 0);
+        t.setLineSpacing(0, 1.2f);
+        root.addView(t);
+    }
+
+    boolean sysOn(String key, int def) {
+        return android.provider.Settings.System.getInt(getContentResolver(), key, def) != 0;
+    }
+
+    void sysPut(String key, int v) {
+        try { android.provider.Settings.System.putInt(getContentResolver(), key, v); }
+        catch (RuntimeException ignored) { }
+    }
+
+    boolean secOn(String key, int def) {
+        return android.provider.Settings.Secure.getInt(getContentResolver(), key, def) != 0;
+    }
+
+    void secPut(String key, int v) {
+        try { android.provider.Settings.Secure.putInt(getContentResolver(), key, v); }
+        catch (RuntimeException ignored) { }
     }
 
     void open(Intent i) {

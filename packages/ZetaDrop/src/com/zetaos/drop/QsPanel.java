@@ -46,7 +46,7 @@ import android.widget.TextView;
  */
 final class QsPanel {
 
-    private static final int LIQ = 0xFF050506, CARD = 0xFF1C1C1E, GRAY = 0xFF8E8E93;
+    private static final int LIQ = 0xFF050506, CARD = 0x1FFFFFFF, GRAY = 0xFF8E8E93;
     private static final int G1 = 0xFFF0D79E, G2 = 0xFFA8844F, GOLD = 0xFFF2D18F, INK = 0xFF1F170A;
     private static final int TYPE = 2010; // above the status bar, like the drop
 
@@ -170,7 +170,8 @@ final class QsPanel {
 
     private void build() {
         root = new FrameLayout(c);
-        root.setBackgroundColor(0x99000000);
+        root.setBackgroundColor(0x73000000);
+        Glass.blurBehind(root, 70);
         root.setOnClickListener(v -> hide());
 
         LinearLayout col = new LinearLayout(c);
@@ -179,11 +180,9 @@ final class QsPanel {
 
         panel = new LinearLayout(c);
         panel.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable pb = new GradientDrawable();
-        pb.setColor(LIQ);
         float r = px(38);
-        pb.setCornerRadii(new float[] {0, 0, 0, 0, r, r, r, r});
-        panel.setBackground(pb);
+        // liquid glass: dark enough to read without the system blur, rim catches the light
+        panel.setBackground(Glass.panel(0xC70B0B0E, 0, 0, r, r));
         panel.setClickable(true);
         int top = statusBar() + px(10);
         panel.setPadding(px(20), top, px(20), px(14));
@@ -485,7 +484,7 @@ final class QsPanel {
     private View card(StatusBarNotification sbn, CharSequence title, CharSequence txt) {
         LinearLayout r = new LinearLayout(c);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setBackground(round(0xEB050506, 24));
+        r.setBackground(Glass.panel(0xD90B0B0E, px(24)));
         r.setPadding(px(14), px(12), px(14), px(12));
         FrameLayout tile = new FrameLayout(c);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {G1, G2});
