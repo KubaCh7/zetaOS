@@ -31,7 +31,7 @@ import android.view.animation.OvershootInterpolator;
  */
 public class DropView extends View {
 
-    enum Kind { NONE, REST, MUSIC, MUSIC_CARD, CHARGE, LOW, TIMER, NOTIFICATION, CALL, UNLOCK, TWO, VOLUME }
+    enum Kind { NONE, REST, MUSIC, MUSIC_CARD, CHARGE, LOW, TIMER, NOTIFICATION, CALL, UNLOCK, TWO, VOLUME, LOCKED }
 
     /** Everything the drop can show. */
     static final class State {
@@ -143,7 +143,7 @@ public class DropView extends View {
                 case MUSIC:
                     s.anchor(70, 14); s.neck1(240, 22, 70); s.body1(circle(240, 78, 22));
                     break;
-                case UNLOCK:
+                case UNLOCK: case LOCKED:
                     s.anchor(60, 12); s.body1(circle(240, 61, 29));
                     break;
                 case MUSIC_CARD:
@@ -478,7 +478,10 @@ public class DropView extends View {
                 bars(c, 240, 78, 3, 6, new float[] {8, 16, 11, 14}, s.palette.bars, true);
                 break;
             case UNLOCK:
-                padlock(c, 240, 61, s.palette.padlock);
+                padlock(c, 240, 61, s.palette.padlock, false);
+                break;
+            case LOCKED:
+                padlock(c, 240, 61, s.palette.padlock, true);
                 break;
             case TWO:
                 bars(c, 186, 74, 3, 6.5f, new float[] {10, 20, 14, 17}, s.palette.bars, true);
@@ -656,7 +659,7 @@ public class DropView extends View {
         c.drawPath(path, fill);
     }
 
-    private void padlock(Canvas c, float cx, float cy, int color) {
+    private void padlock(Canvas c, float cx, float cy, int color, boolean closed) {
         int white = alpha(color);
         fill.setShader(null);
         fill.setColor(white);
@@ -665,12 +668,14 @@ public class DropView extends View {
         stroke.setShader(null);
         stroke.setColor(white);
         stroke.setStrokeWidth(u(2.6f));
-        // Open shackle: arc lifted to the right.
-        r.set(x(cx - 6), y(cy - 13), x(cx + 6), y(cy - 1));
+        // Open shackle: arc lifted, right leg free. Closed: both legs down into the body.
+        float lift = closed ? 0f : 4f;
+        r.set(x(cx - 6), y(cy - 13 - lift), x(cx + 6), y(cy - 1 - lift));
         path.reset();
         path.moveTo(x(cx - 6), y(cy - 1));
-        path.lineTo(x(cx - 6), y(cy - 7));
+        path.lineTo(x(cx - 6), y(cy - 7 - lift));
         path.arcTo(r, 180, 180);
+        if (closed) path.lineTo(x(cx + 6), y(cy - 1));
         c.drawPath(path, stroke);
         fill.setColor(alpha(0xFF000000));
         c.drawCircle(x(cx), y(cy + 5.5f), u(1.8f), fill);

@@ -4,4 +4,6 @@
     <dimen name="navigation_home_handle_width">124dp</dimen>
     <dimen name="navigation_handle_radius">2dp</dimen>
     <dimen name="navigation_handle_bottom">8dp</dimen>
+    <!-- Rounded drop-style notification cards. -->
+    <dimen name="notification_shadow_radius">24dp</dimen>
 </resources>

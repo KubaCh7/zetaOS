@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lock screen from the zetaOS video: a huge bold clock, the date small above it. -->
+<resources>
+    <dimen name="widget_big_font_size">96dp</dimen>
+    <dimen name="widget_label_font_size">18dp</dimen>
+    <dimen name="title_clock_padding">0dp</dimen>
+</resources>

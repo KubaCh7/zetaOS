@@ -116,6 +116,9 @@ public class DropService extends Service
 
         registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         registerReceiver(unlock, new IntentFilter(Intent.ACTION_USER_PRESENT));
+        IntentFilter screen = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        screen.addAction(Intent.ACTION_SCREEN_OFF);
+        registerReceiver(screenState, screen);
 
         try {
             MediaSessionManager msm = getSystemService(MediaSessionManager.class);
@@ -142,6 +145,7 @@ public class DropService extends Service
         prefs.unregisterOnSharedPreferenceChangeListener(this);
         try { unregisterReceiver(battery); } catch (IllegalArgumentException ignored) { }
         try { unregisterReceiver(unlock); } catch (IllegalArgumentException ignored) { }
+        try { unregisterReceiver(screenState); } catch (IllegalArgumentException ignored) { }
         for (MediaController c : controllers) c.unregisterCallback(mediaCallback);
         controllers.clear();
         if (view != null) wm.removeView(view);
@@ -176,13 +180,16 @@ public class DropService extends Service
 
     private final BroadcastReceiver battery = new Receiver(this, 0);
     private final BroadcastReceiver unlock = new Receiver(this, 1);
+    private final BroadcastReceiver screenState = new Receiver(this, 2);
 
     private static final class Receiver extends BroadcastReceiver {
         private final DropService s;
         private final int what;
         Receiver(DropService s, int what) { this.s = s; this.what = what; }
         @Override public void onReceive(Context c, Intent i) {
-            if (what == 0) s.onBattery(i); else s.onUnlock();
+            if (what == 0) s.onBattery(i);
+            else if (what == 1) s.onUnlock();
+            else s.render(); // screen on/off: the closed padlock while locked
         }
     }
 
@@ -589,7 +596,9 @@ public class DropService extends Service
             s.kind = DropView.Kind.MUSIC;
         } else {
             s = new DropView.State();
-            s.kind = prefs.getBoolean(Prefs.REST, true) ? DropView.Kind.REST : DropView.Kind.NONE;
+            android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+            if (km != null && km.isKeyguardLocked() && Prefs.act(prefs, Prefs.ACT_UNLOCK)) s.kind = DropView.Kind.LOCKED;
+            else s.kind = prefs.getBoolean(Prefs.REST, true) ? DropView.Kind.REST : DropView.Kind.NONE;
         }
         s.scale = Prefs.scale(prefs);
         s.palette = Prefs.palette(prefs);
