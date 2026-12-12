@@ -102,6 +102,8 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
                 L.t("Zamiast panelu Androida", "Instead of the Android panel"), Prefs.ACT_VOLUME, false);
         toggleRow(g, R.drawable.g_bell, L.t("Powiadomienia w kropli", "Notifications in the drop"), null, Prefs.ACT_NOTIFICATION, false);
         toggleRow(g, R.drawable.g_speaker, L.t("Wibracja przy głośności", "Tick on volume steps"), null, Prefs.HAPTIC, false);
+        toggleRow(g, R.drawable.g_drop, L.t("Szybkie ustawienia z kropli", "Quick settings from the drop"),
+                L.t("Pociągnij kroplę w dół", "Pull the drop down"), Prefs.QS, false);
         toggleRow(g, R.drawable.g_phone, L.t("Połączenia w kropli", "Calls in the drop"), null, Prefs.ACT_CALL, false);
         toggleRow(g, R.drawable.g_music, L.t("Muzyka", "Music"), null, Prefs.ACT_MUSIC, false);
         toggleRow(g, R.drawable.g_battery, L.t("Ładowanie", "Charging"), null, Prefs.ACT_CHARGE, false);

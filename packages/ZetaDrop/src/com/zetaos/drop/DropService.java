@@ -112,6 +112,7 @@ public class DropService extends Service
             Log.e(TAG, "Cannot add drop window", e);
             view = null;
         }
+        if (view != null) addGrab();
 
         registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         registerReceiver(unlock, new IntentFilter(Intent.ACTION_USER_PRESENT));
@@ -144,6 +145,8 @@ public class DropService extends Service
         for (MediaController c : controllers) c.unregisterCallback(mediaCallback);
         controllers.clear();
         if (view != null) wm.removeView(view);
+        if (grab != null) try { wm.removeView(grab); } catch (RuntimeException ignored) { }
+        if (qs != null) qs.hide();
         super.onDestroy();
     }
 
@@ -154,6 +157,7 @@ public class DropService extends Service
     public void onSharedPreferenceChanged(SharedPreferences p, String key) {
         if (Prefs.MODE.equals(key)) Prefs.applySystemStyle(this, Prefs.mode(p));
         render();
+        updateGrab();
     }
 
     /** A platform-signed app may switch on its own notification listener. */
@@ -412,6 +416,64 @@ public class DropService extends Service
         }
     }
 
+    // ------------------------------------------------------ quick settings
+
+    private QsPanel qs;
+    private android.view.View grab;
+    private WindowManager.LayoutParams grabLp;
+
+    /**
+     * A small touch area on the drop itself: pull it down (or tap it) for our quick
+     * settings. Everywhere else the status bar still opens Android's shade.
+     */
+    private void addGrab() {
+        float d = getResources().getDisplayMetrics().density;
+        grab = new android.view.View(this);
+        grabLp = new WindowManager.LayoutParams(Math.round(150 * d), Math.round(34 * d), TYPE_SYSTEM_ERROR,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        grabLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        grabLp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        grabLp.setFitInsetsTypes(0);
+        grabLp.setTitle("ZetaDropGrab");
+        final float[] downY = new float[1];
+        final boolean[] fired = new boolean[1];
+        grab.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: downY[0] = e.getRawY(); fired[0] = false; break;
+                case MotionEvent.ACTION_MOVE:
+                    if (!fired[0] && e.getRawY() - downY[0] > 20 * d) { fired[0] = true; openQs(); }
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (!fired[0] && Math.abs(e.getRawY() - downY[0]) < 10 * d) openQs();
+                    break;
+            }
+            return true;
+        });
+        try { wm.addView(grab, grabLp); } catch (RuntimeException e) { grab = null; }
+        updateGrab();
+    }
+
+    private void openQs() {
+        if (!prefs.getBoolean(Prefs.QS, true)) return;
+        if (qs == null) qs = new QsPanel(this);
+        qs.show();
+    }
+
+    /** The grab area works only while the drop shows no card and quick settings are on. */
+    private void updateGrab() {
+        if (grab == null) return;
+        boolean on = Prefs.enabled(prefs) && prefs.getBoolean(Prefs.QS, true) && !touchable;
+        int f = grabLp.flags;
+        if (on) grabLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        else grabLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        if (f != grabLp.flags) {
+            try { wm.updateViewLayout(grab, grabLp); } catch (RuntimeException ignored) { }
+        }
+    }
+
     // ---------------------------------------------------------------- touch
 
     private boolean onTouch(android.view.View v, MotionEvent e) {
@@ -553,5 +615,6 @@ public class DropService extends Service
         if (on) lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         else lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         wm.updateViewLayout(view, lp);
+        updateGrab();
     }
 }

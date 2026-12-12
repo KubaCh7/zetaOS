@@ -373,7 +373,7 @@ public class HomeActivity extends Activity {
                     category(Intent.CATEGORY_APP_CALENDAR),
                     "org.lineageos.etar", "com.android.calendar", "com.google.android.calendar"),
             new Slot(L.t("Ustawienia", "Settings"), R.drawable.ic_settings,
-                    new Intent(Settings.ACTION_SETTINGS)),
+                    new Intent(Settings.ACTION_SETTINGS), "com.zetaos.drop"),
         };
         CALENDAR = s[6];
         return s;
@@ -860,8 +860,13 @@ public class HomeActivity extends Activity {
         new Thread(() -> {
             Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
             List<App> list = new ArrayList<>();
-            for (ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
+            List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
+            boolean zetaSettings = false;
+            for (ResolveInfo ri : found) if (ri.activityInfo.packageName.equals("com.zetaos.drop")) zetaSettings = true;
+            for (ResolveInfo ri : found) {
                 if (ri.activityInfo.packageName.equals(self)) continue;
+                // One "Ustawienia" in the drawer: ours, which links into Android's pages.
+                if (zetaSettings && ri.activityInfo.packageName.equals("com.android.settings")) continue;
                 App a = new App();
                 a.label = ri.loadLabel(pm).toString();
                 a.key = a.label.toLowerCase(L.locale());

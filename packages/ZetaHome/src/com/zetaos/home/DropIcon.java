@@ -92,7 +92,7 @@ final class DropIcon extends Drawable {
     static int glyphFor(String pkg) {
         if (pkg == null) return 0;
         String p = pkg.toLowerCase(java.util.Locale.ROOT);
-        if (p.equals("com.zetaos.drop")) return R.drawable.ic_drop;
+        if (p.equals("com.zetaos.drop")) return R.drawable.ic_settings; // zetaOS Ustawienia
         if (p.contains("dialer")) return R.drawable.ic_phone;
         if (p.contains("contacts")) return R.drawable.ic_contacts;
         if (p.contains("messaging") || p.contains("mms")) return R.drawable.ic_messages;

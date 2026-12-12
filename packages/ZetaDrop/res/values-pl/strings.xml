@@ -3,4 +3,6 @@
     <string name="app_name">Kropla</string>
     <string name="summary">Kolory, rozmiar i aktywności</string>
     <string name="volume_service">Pokazuje głośność w kropli zamiast starego panelu głośności.</string>
+    <string name="settings_name">Ustawienia</string>
+    <string name="sound_name">Dźwięk</string>
 </resources>

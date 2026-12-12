@@ -3,4 +3,6 @@
     <string name="app_name">Drop</string>
     <string name="summary">Colors, size and activities</string>
     <string name="volume_service">Shows the volume in the drop instead of the old volume panel.</string>
+    <string name="settings_name">Settings</string>
+    <string name="sound_name">Sound</string>
 </resources>
