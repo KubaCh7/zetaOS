@@ -98,6 +98,27 @@ public class DropView extends View {
             COLOR.answer = new int[] {GREEN, GREEN}; COLOR.answerIcon = 0xFFFFFFFF;
         }
 
+        /** "Własny": the gold row recolored with one chosen color. */
+        static Palette custom(int c) {
+            Palette p = new Palette();
+            int light = mix(c, 0xFFFFFFFF, 0.28f), dark = mix(c, 0xFF000000, 0.32f);
+            int[] g = {light, dark};
+            int ink = mix(c, 0xFF000000, 0.86f);
+            p.bars = c; p.ring = c; p.progress = c; p.padlock = c; p.twoTime = c;
+            p.cover = g; p.coverBars = ink; p.avatar = g; p.initials = ink;
+            p.notif = g; p.notifGlyph = ink; p.charge = g; p.chargeText = ink;
+            p.declineBg = mix(c, 0xFF000000, 0.75f); p.declineRing = dark; p.declineIcon = c;
+            p.answer = g; p.answerIcon = ink;
+            return p;
+        }
+
+        static int mix(int a, int b, float t) {
+            int r = Math.round(((a >> 16) & 0xFF) * (1 - t) + ((b >> 16) & 0xFF) * t);
+            int g = Math.round(((a >> 8) & 0xFF) * (1 - t) + ((b >> 8) & 0xFF) * t);
+            int bl = Math.round((a & 0xFF) * (1 - t) + (b & 0xFF) * t);
+            return 0xFF000000 | (r << 16) | (g << 8) | bl;
+        }
+
         static Palette of(String mode) {
             if ("color".equals(mode)) return COLOR;
             if ("black".equals(mode)) return BLACK;
@@ -203,7 +224,15 @@ public class DropView extends View {
     private State shown = new State();
     private Shape from = Shape.of(Kind.NONE), to = from, cur = from;
     private float contentAlpha;
-    private ValueAnimator morph, fade;
+    private ValueAnimator morph, fade, levelAnim, pulseAnim;
+    /** Volume bar as drawn, eased toward the real level; pulse squishes the pill. */
+    private float volShown, pulse, pulseSize;
+    private static final android.view.animation.Interpolator EASE =
+            new android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f);
+
+    /** Animation feel from the settings: 0 springy, 1 smooth, 2 fast. */
+    private int feel;
+    void setFeel(int f) { feel = f; }
 
     private Bitmap mask;
     private Canvas maskCanvas;
@@ -235,10 +264,13 @@ public class DropView extends View {
         final State target = next.copy();
         boolean sameLook = target.kind == shown.kind;
         if (sameLook) {
+            boolean vol = target.kind == Kind.VOLUME && target.level != shown.level;
             shown = target; // live update: progress, level, time, title
+            if (vol) { animateLevel(0); squish(target.level <= 0f || target.level >= 1f); }
             invalidate();
             return;
         }
+        if (target.kind == Kind.VOLUME) volShown = 0f;
         if (contentAlpha > 0f) fadeTo(0f, 110, () -> morphTo(target));
         else morphTo(target);
     }
@@ -273,8 +305,12 @@ public class DropView extends View {
         morph = ValueAnimator.ofFloat(0f, 1f);
         boolean card = target.kind == Kind.MUSIC_CARD || target.kind == Kind.CALL
                 || target.kind == Kind.NOTIFICATION;
-        morph.setDuration(card ? 620 : 560);
-        morph.setInterpolator(new OvershootInterpolator(card ? 0.9f : 1.4f));
+        long ms = card ? 620 : 560;
+        float bounce = card ? 0.9f : 1.4f;
+        if (feel == 1) { ms += 80; bounce *= 0.25f; }
+        if (feel == 2) { ms = ms * 6 / 10; bounce *= 0.6f; }
+        morph.setDuration(ms);
+        morph.setInterpolator(new OvershootInterpolator(bounce));
         morph.addUpdateListener(a -> {
             cur = Shape.lerp(from, to, (float) a.getAnimatedValue());
             maskDirty = true;
@@ -282,6 +318,7 @@ public class DropView extends View {
         });
         morph.addListener(new End(() -> {
             if (shown.kind != Kind.NONE && shown.kind != Kind.REST) fadeTo(1f, 200, null);
+            if (shown.kind == Kind.VOLUME) animateLevel(40);
         }));
         morph.start();
     }
@@ -293,6 +330,36 @@ public class DropView extends View {
         fade.addUpdateListener(a -> { contentAlpha = (float) a.getAnimatedValue(); invalidate(); });
         if (end != null) fade.addListener(new End(end));
         fade.start();
+    }
+
+    /** Eases the drawn volume bar to the real level. */
+    private void animateLevel(long delay) {
+        if (levelAnim != null) levelAnim.cancel();
+        levelAnim = ValueAnimator.ofFloat(volShown, Math.max(0f, Math.min(1f, shown.level)));
+        levelAnim.setStartDelay(delay);
+        levelAnim.setDuration(feel == 2 ? 140 : 260);
+        levelAnim.setInterpolator(EASE);
+        levelAnim.addUpdateListener(a -> { volShown = (float) a.getAnimatedValue(); invalidate(); });
+        levelAnim.start();
+    }
+
+    /** A short rubbery stretch of the pill on every step, bigger at 0 and at max. */
+    private void squish(boolean edge) {
+        if (feel == 2) return;
+        if (pulseAnim != null) pulseAnim.cancel();
+        pulseSize = edge ? 9f : 4f;
+        pulseAnim = ValueAnimator.ofFloat(0f, 1f);
+        pulseAnim.setDuration(edge ? 380 : 260);
+        pulseAnim.addUpdateListener(a -> {
+            float t = (float) a.getAnimatedValue();
+            // up fast, settle with one small wobble
+            pulse = (float) (Math.sin(t * Math.PI) * (1 - t * 0.35f)
+                    - (feel == 0 ? 0.25f * Math.sin(t * 2 * Math.PI) * t : 0));
+            maskDirty = true;
+            invalidate();
+        });
+        pulseAnim.addListener(new End(() -> { pulse = 0f; maskDirty = true; invalidate(); }));
+        pulseAnim.start();
     }
 
     /** Runs an action when an animation ends, unless it was cancelled. */
@@ -358,7 +425,12 @@ public class DropView extends View {
             }
             neck(s.n1x, s.n1w, s.n1b);
             neck(s.n2x, s.n2w, s.n2b);
-            body(s.b1);
+            if (pulse != 0f && shown.kind == Kind.VOLUME) {
+                float[] b = s.b1.clone();
+                float dx = pulse * pulseSize, dy = pulse * pulseSize * 0.25f;
+                b[0] -= dx; b[2] += dx; b[1] -= dy; b[3] += dy;
+                body(b);
+            } else body(s.b1);
             body(s.b2);
             maskCanvas.restore();
             maskDirty = false;
@@ -524,7 +596,7 @@ public class DropView extends View {
     /** Speaker and a level bar inside the pill. */
     private void volume(Canvas c, State s) {
         Palette p = s.palette;
-        float level = Math.max(0f, Math.min(1f, s.level));
+        float level = volShown;
         int ink = alpha(0xFFFFFFFF);
         // Speaker body and cone
         path.reset();
@@ -541,13 +613,19 @@ public class DropView extends View {
         stroke.setShader(null);
         stroke.setColor(ink);
         stroke.setStrokeWidth(u(1.8f));
-        if (level <= 0f) {
-            c.drawLine(x(174), y(44), x(181), y(52), stroke);
-            c.drawLine(x(181), y(44), x(174), y(52), stroke);
+        if (s.level <= 0f) {
+            float k = 1f - Math.min(1f, volShown * 8f); // the X grows in as the bar empties
+            float cx = x(177.5f), cy = y(48), h = u(3.5f) * k;
+            c.drawLine(cx - h, cy - h, cx + h, cy + h, stroke);
+            c.drawLine(cx + h, cy - h, cx - h, cy + h, stroke);
         } else {
+            int base = ink >>> 24;
+            float w1 = Math.min(1f, level * 4f), w2 = Math.max(0f, Math.min(1f, (level - 0.4f) * 4f));
+            stroke.setColor((ink & 0xFFFFFF) | (Math.round(base * w1) << 24));
             r.set(x(168), y(41), x(176), y(55));
             c.drawArc(r, -50, 100, false, stroke);
-            if (level > 0.5f) {
+            if (w2 > 0f) {
+                stroke.setColor((ink & 0xFFFFFF) | (Math.round(base * w2) << 24));
                 r.set(x(167), y(36.5f), x(181), y(59.5f));
                 c.drawArc(r, -50, 100, false, stroke);
             }

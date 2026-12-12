@@ -35,7 +35,8 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
     private LinearLayout root;
     private float dp;
     private Typeface body, medium, semi, bold;
-    private LinearLayout styles, sizes;
+    private LinearLayout styles, swatches;
+    private final java.util.List<Runnable> segments = new java.util.ArrayList<>();
     private PreviewView preview;
 
     @Override
@@ -82,15 +83,25 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
 
         section(L.t("Styl systemu", "System style"));
         styles = new LinearLayout(this);
-        root.addView(styles, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(118)));
+        root.addView(styles, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(112)));
+        swatches = new LinearLayout(this);
+        swatches.setGravity(Gravity.CENTER_VERTICAL);
+        swatches.setBackground(round(CARD, 22));
+        swatches.setPadding(px(10), 0, px(10), 0);
+        LinearLayout.LayoutParams swl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(56));
+        swl.topMargin = px(10);
+        root.addView(swatches, swl);
         fillStyles();
 
         section(L.t("Zachowanie", "Behaviour"));
         LinearLayout g = group();
         toggleRow(g, R.drawable.g_drop, L.t("Kropla na górze", "Drop at the top"), null, Prefs.ENABLED, true);
+        toggleRow(g, R.drawable.g_drop, L.t("Mała kropla w spoczynku", "Small drop when idle"),
+                L.t("Wyłącz, żeby kropla znikała", "Off: the drop hides when idle"), Prefs.REST, false);
         toggleRow(g, R.drawable.g_speaker, L.t("Głośność w kropli", "Volume in the drop"),
                 L.t("Zamiast panelu Androida", "Instead of the Android panel"), Prefs.ACT_VOLUME, false);
         toggleRow(g, R.drawable.g_bell, L.t("Powiadomienia w kropli", "Notifications in the drop"), null, Prefs.ACT_NOTIFICATION, false);
+        toggleRow(g, R.drawable.g_speaker, L.t("Wibracja przy głośności", "Tick on volume steps"), null, Prefs.HAPTIC, false);
         toggleRow(g, R.drawable.g_phone, L.t("Połączenia w kropli", "Calls in the drop"), null, Prefs.ACT_CALL, false);
         toggleRow(g, R.drawable.g_music, L.t("Muzyka", "Music"), null, Prefs.ACT_MUSIC, false);
         toggleRow(g, R.drawable.g_battery, L.t("Ładowanie", "Charging"), null, Prefs.ACT_CHARGE, false);
@@ -99,12 +110,14 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
         toggleRow(g, R.drawable.g_lock, L.t("Odblokowanie", "Unlock"), null, Prefs.ACT_UNLOCK, false);
 
         section(L.t("Rozmiar kropli", "Drop size"));
-        sizes = new LinearLayout(this);
-        GradientDrawable sb = round(CARD, 22);
-        sizes.setBackground(sb);
-        sizes.setPadding(px(4), px(4), px(4), px(4));
-        root.addView(sizes, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)));
-        fillSizes();
+        segmented(Prefs.SIZE, "auto", new String[] {"small", "medium", "large", "auto"},
+                new String[] {L.t("Mała", "Small"), L.t("Średnia", "Medium"), L.t("Duża", "Large"), "Auto"});
+        section(L.t("Animacja", "Animation"));
+        segmented(Prefs.FEEL, "spring", new String[] {"spring", "smooth", "fast"},
+                new String[] {L.t("Sprężysta", "Springy"), L.t("Płynna", "Smooth"), L.t("Szybka", "Fast")});
+        section(L.t("Czas wyświetlania", "Show time"));
+        segmented(Prefs.DURATION, "normal", new String[] {"short", "normal", "long"},
+                new String[] {L.t("Krótko", "Short"), L.t("Normalnie", "Normal"), L.t("Długo", "Long")});
 
         section(L.t("Stany kropli", "Drop states"));
         LinearLayout d = group();
@@ -130,8 +143,13 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-        if (Prefs.MODE.equals(key)) { fillStyles(); preview.invalidate(); }
-        if (Prefs.SIZE.equals(key)) fillSizes();
+        if (Prefs.MODE.equals(key) || Prefs.ACCENT.equals(key)) {
+            fillStyles();
+            preview.invalidate();
+            root.invalidate();
+            for (int i = 0; i < root.getChildCount(); i++) invalidateAll(root.getChildAt(i));
+        }
+        for (Runnable r : segments) r.run();
     }
 
     // ----------------------------------------------------------------- parts
@@ -139,6 +157,23 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
     private int px(float v) { return Math.round(v * dp); }
 
     private boolean colorMode() { return "color".equals(Prefs.mode(prefs)); }
+
+    private void invalidateAll(View v) {
+        v.invalidate();
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) invalidateAll(g.getChildAt(i));
+        }
+    }
+
+    /** Gold pair for the gold/black styles, the chosen color for "custom". */
+    private int[] accentPair() {
+        if ("custom".equals(Prefs.mode(prefs))) {
+            int c = Prefs.accent(prefs);
+            return new int[] {DropView.Palette.mix(c, 0xFFFFFFFF, 0.28f), DropView.Palette.mix(c, 0xFF000000, 0.32f)};
+        }
+        return new int[] {G1, G2};
+    }
 
     private static LinearLayout.LayoutParams wrap() {
         return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -248,53 +283,81 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
         if (s != null) s.demo(kind);
     }
 
-    /** Three style cards, a mini drop on each showing the row's two key colors. */
+    /** Four style cards, a mini drop on each showing the row's two key colors. */
     private void fillStyles() {
         styles.removeAllViews();
         String mode = Prefs.mode(prefs);
-        String[] keys = {"gold", "black", "color"};
-        String[] names = {L.t("Złoty", "Gold"), L.t("Czarny", "Black"), L.t("Kolorowy", "Colored")};
-        int[][] a = {{G1, G2}, {0xFFFF453A, 0xFFFF453A}, {0xFFE93C72, 0xFF7457D4}};
-        int[][] b = {{G1, G2}, {0xFF33D64A, 0xFF33D64A}, {0xFF30D158, 0xFF30D158}};
-        for (int i = 0; i < 3; i++) {
+        int acc = Prefs.accent(prefs);
+        int[] accG = {DropView.Palette.mix(acc, 0xFFFFFFFF, 0.28f), DropView.Palette.mix(acc, 0xFF000000, 0.32f)};
+        String[] keys = {"gold", "black", "color", "custom"};
+        String[] names = {L.t("Złoty", "Gold"), L.t("Czarny", "Black"), L.t("Kolorowy", "Colored"), L.t("Własny", "Custom")};
+        int[][] a = {{G1, G2}, {0xFFFF453A, 0xFFFF453A}, {0xFFE93C72, 0xFF7457D4}, accG};
+        int[][] b = {{G1, G2}, {0xFF33D64A, 0xFF33D64A}, {0xFF30D158, 0xFF30D158}, accG};
+        for (int i = 0; i < keys.length; i++) {
             boolean sel = keys[i].equals(mode);
             LinearLayout c = new LinearLayout(this);
             c.setOrientation(LinearLayout.VERTICAL);
             c.setGravity(Gravity.CENTER_HORIZONTAL);
             GradientDrawable bg = round(CARD, 20);
-            if (sel) bg.setStroke(px(2), GOLD);
+            if (sel) bg.setStroke(px(2), i == 3 ? acc : GOLD);
             c.setBackground(bg);
-            c.setPadding(px(10), px(14), px(10), px(10));
-            c.addView(new MiniDrop(this, a[i], b[i]), new LinearLayout.LayoutParams(px(76), px(28)));
-            TextView n = text(names[i], 15, Color.WHITE, semi);
+            c.setPadding(px(6), px(14), px(6), px(10));
+            c.addView(new MiniDrop(this, a[i], b[i]), new LinearLayout.LayoutParams(px(58), px(24)));
+            TextView n = text(names[i], 14, Color.WHITE, semi);
             n.setPadding(0, px(14), 0, 0);
             c.addView(n, wrap());
-            TextView s = text(sel ? L.t("Wybrany", "Selected") : " ", 12, GOLD, medium);
+            TextView s = text(sel ? L.t("Wybrany", "Selected") : " ", 11, i == 3 ? acc : GOLD, medium);
             s.setPadding(0, px(5), 0, 0);
             c.addView(s, wrap());
             final String key = keys[i];
             c.setOnClickListener(v -> prefs.edit().putString(Prefs.MODE, key).apply());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-            if (i > 0) lp.leftMargin = px(10);
+            if (i > 0) lp.leftMargin = px(8);
             styles.addView(c, lp);
+        }
+        // Color swatches for "Własny": tapping one also picks that style.
+        swatches.removeAllViews();
+        boolean custom = "custom".equals(mode);
+        for (int col : Prefs.SWATCHES) {
+            View dot = new View(this);
+            GradientDrawable d = new GradientDrawable();
+            d.setShape(GradientDrawable.OVAL);
+            d.setColor(col);
+            if (custom && col == acc) d.setStroke(px(3), Color.WHITE);
+            dot.setBackground(d);
+            dot.setOnClickListener(v -> prefs.edit().putInt(Prefs.ACCENT, col).putString(Prefs.MODE, "custom").apply());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(30), 1f);
+            lp.leftMargin = lp.rightMargin = px(5);
+            swatches.addView(dot, lp);
         }
     }
 
-    /** Segmented control: the chosen size is a gold capsule. */
-    private void fillSizes() {
-        sizes.removeAllViews();
-        String cur = Prefs.size(prefs);
-        String[] keys = {"small", "medium", "large", "auto"};
-        String[] names = {L.t("Mała", "Small"), L.t("Średnia", "Medium"), L.t("Duża", "Large"), "Auto"};
-        for (int i = 0; i < keys.length; i++) {
-            boolean sel = keys[i].equals(cur);
-            TextView t = text(names[i], 14, sel ? INK : Color.WHITE, semi);
-            t.setGravity(Gravity.CENTER);
-            if (sel) t.setBackground(goldGrad(18));
-            final String key = keys[i];
-            t.setOnClickListener(v -> prefs.edit().putString(Prefs.SIZE, key).apply());
-            sizes.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        }
+    /** Segmented control: the chosen option is a capsule in the accent. */
+    private void segmented(String key, String def, String[] keys, String[] names) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setBackground(round(CARD, 22));
+        bar.setPadding(px(4), px(4), px(4), px(4));
+        root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)));
+        Runnable fill = () -> {
+            bar.removeAllViews();
+            String cur = prefs.getString(key, def);
+            int[] ap = accentPair();
+            for (int i = 0; i < keys.length; i++) {
+                boolean sel = keys[i].equals(cur);
+                TextView t = text(names[i], 14, sel ? INK : Color.WHITE, semi);
+                t.setGravity(Gravity.CENTER);
+                if (sel) {
+                    GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, ap);
+                    g.setCornerRadius(px(18));
+                    t.setBackground(g);
+                }
+                final String k = keys[i];
+                t.setOnClickListener(v -> prefs.edit().putString(key, k).apply());
+                bar.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            }
+        };
+        segments.add(fill);
+        fill.run();
     }
 
     // ----------------------------------------------------------------- views
@@ -312,7 +375,8 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
             r.set(0, 0, w, h);
-            if (on && !colorMode()) p.setShader(new LinearGradient(0, 0, w, 0, G1, G2, Shader.TileMode.CLAMP));
+            int[] ap = accentPair();
+            if (on && !colorMode()) p.setShader(new LinearGradient(0, 0, w, 0, ap[0], ap[1], Shader.TileMode.CLAMP));
             else { p.setShader(null); p.setColor(on ? 0xFF30D158 : 0xFF3A3A3C); }
             c.drawRoundRect(r, h / 2, h / 2, p);
             p.setShader(null);
@@ -356,7 +420,7 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
 
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
-            DropView.Palette pal = DropView.Palette.of(Prefs.mode(prefs));
+            DropView.Palette pal = Prefs.palette(prefs);
             r.set(0, 0, w, h);
             p.setShader(new LinearGradient(0, 0, w, h, 0xFF2A2216, 0xFF0E0C08, Shader.TileMode.CLAMP));
             c.drawRoundRect(r, px(24), px(24), p);

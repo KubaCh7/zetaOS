@@ -3,48 +3,90 @@ package com.zetaos.home;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 
 /**
- * Figma "System zetaOS" app icon: a dark rounded tile with a line glyph in the
- * system accent. Apps without a glyph keep their own icon, shrunk onto the tile.
+ * zetaOS app icon on a squircle. Two looks, picked by long-pressing the home screen:
+ * "Kropla" (Figma: dark tile, glyph in the system accent) and "Apple" (colored
+ * gradient tile, white glyph). Apps without a glyph keep their own icon.
  */
 final class DropIcon extends Drawable {
+    /** True for the colored Apple look. */
+    static boolean apple;
+
     /** Tile over the wallpaper (home) and on the drawer sheet. */
     static final int TILE_HOME = 0xE6050506;
     static final int TILE_SHEET = 0xFF1C1C1E;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Drawable inner;
     private final boolean glyph;
+    private final int top, bottom; // apple gradient, 0 = flat tile color
     private final RectF r = new RectF();
+    private Path shape;
 
-    private DropIcon(int tile, Drawable inner, boolean glyph) {
+    private DropIcon(int tile, Drawable inner, boolean glyph, int top, int bottom) {
         fill.setColor(tile);
         this.inner = inner;
         this.glyph = glyph;
+        this.top = top;
+        this.bottom = bottom;
+        shine.setColor(0x40FFFFFF);
     }
 
     /** Icon for a package: its glyph if we have one, else its own icon on the tile. */
     static Drawable of(Context c, String pkg, Drawable own, int tile) {
         int g = glyphFor(pkg);
-        if (g != 0) {
-            Drawable d = c.getDrawable(g).mutate();
-            d.setTint(Ui.ACCENT);
-            return new DropIcon(tile, d, true);
-        }
-        return new DropIcon(tile, own, false);
+        if (g != 0) return glyph(c, g, tile);
+        // Apple look: the app's own icon fills the squircle; Kropla look: shrunk onto the tile.
+        return new DropIcon(tile, own, false, apple ? 1 : 0, 0);
     }
 
     static Drawable glyph(Context c, int res, int tile) {
         Drawable d = c.getDrawable(res).mutate();
-        d.setTint(Ui.ACCENT);
-        return new DropIcon(tile, d, true);
+        if (!apple) {
+            d.setTint(Ui.ACCENT);
+            return new DropIcon(tile, d, true, 0, 0);
+        }
+        int[] col = appleColors(res);
+        d.setTint(col[2]);
+        return new DropIcon(tile, d, true, col[0], col[1]);
     }
+
+    /** Top, bottom and glyph color of each tile in the Apple look. */
+    private static int[] appleColors(int res) {
+        if (res == R.drawable.ic_phone || res == R.drawable.ic_messages) return c(0xFF5BF675, 0xFF1EBE3C, -1);
+        if (res == R.drawable.ic_camera) return c(0xFFD9DADF, 0xFF8E9099, 0xFF1C1C1E);
+        if (res == R.drawable.ic_gallery) return c(0xFFFFFFFF, 0xFFF1F1F4, 0xFFFF9500);
+        if (res == R.drawable.ic_clock) return c(0xFF2C2C2E, 0xFF000000, -1);
+        if (res == R.drawable.ic_music) return c(0xFFFF5E7E, 0xFFFA233B, -1);
+        if (res == R.drawable.ic_calendar) return c(0xFFFFFFFF, 0xFFF1F1F4, 0xFFFF3B30);
+        if (res == R.drawable.ic_settings) return c(0xFFA8AAB3, 0xFF6C6E76, -1);
+        if (res == R.drawable.ic_calc) return c(0xFF3A3A3C, 0xFF1C1C1E, 0xFFFF9F0A);
+        if (res == R.drawable.ic_mail) return c(0xFF4FC3FF, 0xFF1A7CFF, -1);
+        if (res == R.drawable.ic_maps) return c(0xFF7CE08F, 0xFF2FB85A, -1);
+        if (res == R.drawable.ic_browser) return c(0xFFFFFFFF, 0xFFECECF0, 0xFF0A84FF);
+        if (res == R.drawable.ic_files || res == R.drawable.ic_location || res == R.drawable.ic_download) {
+            return c(0xFF64D2FF, 0xFF0A84FF, -1);
+        }
+        if (res == R.drawable.ic_notes) return c(0xFFFFE36B, 0xFFF7C600, 0xFF5A4500);
+        if (res == R.drawable.ic_contacts) return c(0xFFC7C7CC, 0xFF8E8E93, -1);
+        if (res == R.drawable.ic_mic || res == R.drawable.ic_play) return c(0xFFFF5147, 0xFFD70015, -1);
+        if (res == R.drawable.ic_bag) return c(0xFF4FC3FF, 0xFF007AFF, -1);
+        if (res == R.drawable.ic_radio) return c(0xFFFFB340, 0xFFFF6A00, -1);
+        if (res == R.drawable.ic_drop) return c(0xFF2A2216, 0xFF050506, 0xFFF2D18F);
+        return c(0xFF3A3A3C, 0xFF1C1C1E, -1);
+    }
+
+    private static int[] c(int a, int b, int g) { return new int[] {a, b, g}; }
 
     /** Known apps get a glyph from the Figma set, matched on the package name. */
     static int glyphFor(String pkg) {
@@ -77,17 +119,39 @@ final class DropIcon extends Drawable {
     @Override
     protected void onBoundsChange(Rect b) {
         r.set(b);
-        float k = glyph ? 0.42f : 0.66f;
+        shape = Ui.squircle(b.width());
+        shape.offset(b.left, b.top);
+        if (top != 0 && bottom != 0) {
+            fill.setShader(new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP));
+        }
+        float k = glyph ? (apple ? 0.5f : 0.42f) : (apple ? 1f : 0.66f);
         int s = Math.round(b.width() * k);
         int l = b.left + (b.width() - s) / 2, t = b.top + (b.height() - s) / 2;
         if (inner != null) inner.setBounds(l, t, l + s, t + s);
+        // Adaptive icons: lay out the two layers so our squircle is the mask, not the system one.
+        if (!glyph && apple && inner instanceof android.graphics.drawable.AdaptiveIconDrawable) {
+            android.graphics.drawable.AdaptiveIconDrawable ad = (android.graphics.drawable.AdaptiveIconDrawable) inner;
+            int pad = b.width() / 4; // layers are 108 units, 72 of them visible
+            Rect big = new Rect(b.left - pad, b.top - pad, b.right + pad, b.bottom + pad);
+            if (ad.getBackground() != null) ad.getBackground().setBounds(big);
+            if (ad.getForeground() != null) ad.getForeground().setBounds(big);
+        }
     }
 
     @Override
     public void draw(Canvas c) {
-        float rad = r.width() * 0.325f; // 26 / 80 in Figma
-        c.drawRoundRect(r, rad, rad, fill);
-        if (inner != null) inner.draw(c);
+        if (shape == null) return;
+        boolean ownFull = !glyph && apple;
+        if (!ownFull) c.drawPath(shape, fill);
+        c.save();
+        c.clipPath(shape);
+        if (ownFull && inner instanceof android.graphics.drawable.AdaptiveIconDrawable) {
+            android.graphics.drawable.AdaptiveIconDrawable ad = (android.graphics.drawable.AdaptiveIconDrawable) inner;
+            if (ad.getBackground() != null) ad.getBackground().draw(c);
+            if (ad.getForeground() != null) ad.getForeground().draw(c);
+        } else if (inner != null) inner.draw(c);
+        if (apple && !ownFull) c.drawRect(r.left, r.top, r.right, r.top + Math.max(1f, r.height() / 64f), shine);
+        c.restore();
     }
 
     @Override public void setAlpha(int a) { fill.setAlpha(a); }

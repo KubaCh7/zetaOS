@@ -23,6 +23,14 @@ final class Prefs {
     static final String ACT_TIMER = "act_timer";
     static final String ACT_UNLOCK = "act_unlock";
     static final String ACT_VOLUME = "act_volume";
+    static final String ACCENT = "accent";    // color for the "custom" style
+    static final String DURATION = "duration"; // short | normal | long
+    static final String FEEL = "feel";        // spring | smooth | fast
+    static final String REST = "rest";        // show the small drop when idle
+    static final String HAPTIC = "haptic";    // tick on volume steps
+
+    static final int[] SWATCHES = {0xFFF2D18F, 0xFFFF6B8B, 0xFFFF9F0A, 0xFF30D158,
+            0xFF64D2FF, 0xFF0A84FF, 0xFFBF5AF2, 0xFFE5E5EA};
 
     static final int GOLD = 0xFFD6AF5C;
 
@@ -40,6 +48,28 @@ final class Prefs {
         return m;
     }
     static String size(SharedPreferences p) { return p.getString(SIZE, "auto"); }
+    static int accent(SharedPreferences p) { return p.getInt(ACCENT, SWATCHES[1]); }
+
+    static DropView.Palette palette(SharedPreferences p) {
+        String m = mode(p);
+        return "custom".equals(m) ? DropView.Palette.custom(accent(p)) : DropView.Palette.of(m);
+    }
+
+    static float duration(SharedPreferences p) {
+        switch (p.getString(DURATION, "normal")) {
+            case "short": return 0.65f;
+            case "long": return 1.6f;
+            default: return 1f;
+        }
+    }
+
+    static int feel(SharedPreferences p) {
+        switch (p.getString(FEEL, "spring")) {
+            case "smooth": return 1;
+            case "fast": return 2;
+            default: return 0;
+        }
+    }
     static boolean act(SharedPreferences p, String key) { return p.getBoolean(key, true); }
 
     static float scale(SharedPreferences p) {
@@ -64,7 +94,7 @@ final class Prefs {
         try {
             String raw = Settings.Secure.getString(c.getContentResolver(), THEME_KEY);
             JSONObject json = raw == null || raw.isEmpty() ? new JSONObject() : new JSONObject(raw);
-            boolean gold = !"color".equals(mode);
+            boolean gold = "gold".equals(mode) || "black".equals(mode);
             String now = json.optString(ACCENT_CATEGORY, "");
             if (gold && GOLD_ACCENT.equals(now)) return;
             if (!gold && !GOLD_ACCENT.equals(now)) return;

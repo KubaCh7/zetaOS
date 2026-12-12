@@ -81,6 +81,7 @@ public class HomeActivity extends Activity {
         super.onCreate(savedInstanceState);
         Ui.readAccent(this);
         Ui.init(this);
+        DropIcon.apple = "apple".equals(getSharedPreferences("home", MODE_PRIVATE).getString("icons", "drop"));
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
@@ -153,10 +154,69 @@ public class HomeActivity extends Activity {
         return first == null || first.getTop() >= drawerGrid.getPaddingTop();
     }
 
+    private static final android.view.animation.Interpolator EASE =
+            new android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f);
+    private boolean launched;
+
     @Override
     protected void onResume() {
         super.onResume();
         fillCard();
+        if (launched) {
+            // Coming back from an app: the home screen settles in, like iOS.
+            launched = false;
+            home.setScaleX(1.06f);
+            home.setScaleY(1.06f);
+            home.setAlpha(0f);
+            home.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(380)
+                    .setInterpolator(EASE).withLayer().start();
+        }
+    }
+
+    /** Icons sink a little under the finger and spring back. */
+    private void pressable(View v) {
+        v.setOnTouchListener((view, e) -> {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    view.animate().scaleX(0.88f).scaleY(0.88f).setDuration(110)
+                            .setInterpolator(EASE).start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(320)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start();
+                    break;
+            }
+            return false;
+        });
+    }
+
+    /** Long press on an empty spot: icon look, wallpaper, drop settings. */
+    private boolean homeMenu(View anchor) {
+        android.widget.PopupMenu m = new android.widget.PopupMenu(this, anchor);
+        m.getMenu().add(0, 1, 0, (DropIcon.apple ? "  " : "✓ ") + L.t("Ikony: Kropla (Figma)", "Icons: Drop (Figma)"));
+        m.getMenu().add(0, 2, 1, (DropIcon.apple ? "✓ " : "  ") + L.t("Ikony: Apple", "Icons: Apple"));
+        m.getMenu().add(0, 3, 2, L.t("Tapeta", "Wallpaper"));
+        m.getMenu().add(0, 4, 3, L.t("Ustawienia kropli", "Drop settings"));
+        m.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1: case 2:
+                    getSharedPreferences("home", MODE_PRIVATE).edit()
+                            .putString("icons", item.getItemId() == 2 ? "apple" : "drop").commit();
+                    recreate();
+                    break;
+                case 3:
+                    start(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER),
+                            L.t("Tapeta", "Wallpaper")));
+                    break;
+                case 4:
+                    start(new Intent().setClassName("com.zetaos.drop", "com.zetaos.drop.SettingsActivity"));
+                    break;
+            }
+            return true;
+        });
+        m.show();
+        return true;
     }
 
     @Override
@@ -197,6 +257,7 @@ public class HomeActivity extends Activity {
         first.setOrientation(LinearLayout.VERTICAL);
         pager = new Pager(this);
         pager.addView(first);
+        first.setOnLongClickListener(this::homeMenu);
         pager.setListener(p -> updateDots());
         col.addView(pager, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -208,7 +269,7 @@ public class HomeActivity extends Activity {
         cardBg.setCornerRadius(Ui.uf(24));
         card.setBackground(cardBg);
         card.setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(18));
-        card.setOnClickListener(v -> launchSlot(CALENDAR));
+        card.setOnClickListener(v -> launchSlot(CALENDAR, v));
         first.addView(card);
 
         GridLayout grid = new GridLayout(this);
@@ -278,7 +339,8 @@ public class HomeActivity extends Activity {
             cell.addView(t, lp);
         }
         cell.setContentDescription(s.name);
-        cell.setOnClickListener(v -> launchSlot(s));
+        cell.setOnClickListener(v -> launchSlot(s, v));
+        pressable(cell);
         return cell;
     }
 
@@ -321,19 +383,27 @@ public class HomeActivity extends Activity {
         return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, cat);
     }
 
-    private void launchSlot(Slot s) {
+    private void launchSlot(Slot s, View from) {
         PackageManager pm = getPackageManager();
         for (String p : s.packages) {
             Intent i = pm.getLaunchIntentForPackage(p);
-            if (i != null) { start(i); return; }
+            if (i != null) { start(i, from); return; }
         }
-        if (s.fallback != null) start(new Intent(s.fallback));
+        if (s.fallback != null) start(new Intent(s.fallback), from);
     }
 
-    private void start(Intent i) {
+    private void start(Intent i) { start(i, null); }
+
+    /** Opens an app growing out of its icon, like on iPhone. */
+    private void start(Intent i, View from) {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            startActivity(i);
+            if (from != null && from.isAttachedToWindow()) {
+                android.app.ActivityOptions o = android.app.ActivityOptions.makeScaleUpAnimation(
+                        from, 0, 0, from.getWidth(), from.getHeight());
+                startActivity(i, o.toBundle());
+                launched = true;
+            } else startActivity(i);
         } catch (ActivityNotFoundException | SecurityException e) {
             android.widget.Toast.makeText(this, L.t("Brak aplikacji", "No app for this"), android.widget.Toast.LENGTH_SHORT).show();
         }
@@ -386,7 +456,7 @@ public class HomeActivity extends Activity {
             }
             return;
         }
-        card.setOnClickListener(v -> launchSlot(CALENDAR));
+        card.setOnClickListener(v -> launchSlot(CALENDAR, v));
         int[] bars = {Ui.ACCENT, 0xFF3A3A3C};
         for (int i = 0; i < Math.min(2, events.size()); i++) {
             Event e = events.get(i);
@@ -565,7 +635,7 @@ public class HomeActivity extends Activity {
         btl.leftMargin = Ui.u(14);
         bestHit.addView(bt, btl);
         bestHit.setOnClickListener(v -> {
-            if (adapter.getCount() > 0) { start(adapter.getItem(0).launch); closeDrawer(); }
+            if (adapter.getCount() > 0) { start(adapter.getItem(0).launch, v); closeDrawer(); }
         });
         col.addView(bestHit);
         col.addView(section(L.t("WSZYSTKIE APLIKACJE", "ALL APPS")));
@@ -579,7 +649,7 @@ public class HomeActivity extends Activity {
         drawerGrid.setClipToPadding(false);
         drawerGrid.setAdapter(adapter);
         drawerGrid.setOnItemClickListener((parent, v, pos, id) -> {
-            start(adapter.getItem(pos).launch);
+            start(adapter.getItem(pos).launch, v);
             closeDrawer();
         });
         drawerGrid.setOnItemLongClickListener((parent, v, pos, id) -> {
@@ -724,7 +794,8 @@ public class HomeActivity extends Activity {
             cell.addView(t, tl);
             final Intent launch = new Intent(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn);
-            cell.setOnClickListener(v -> start(launch));
+            cell.setOnClickListener(v -> start(launch, v));
+            pressable(cell);
             cell.setOnLongClickListener(v -> {
                 android.widget.PopupMenu m = new android.widget.PopupMenu(this, v);
                 m.getMenu().add(0, 1, 0, L.t("Usuń z ekranu głównego", "Remove from home"));
@@ -745,6 +816,7 @@ public class HomeActivity extends Activity {
             i++;
         }
         FrameLayout wrap = new FrameLayout(this);
+        wrap.setOnLongClickListener(this::homeMenu);
         wrap.addView(grid, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return wrap;
@@ -879,7 +951,7 @@ public class HomeActivity extends Activity {
         drawer.setAlpha(0f);
         drawer.setTranslationY(Ui.uf(80));
         drawer.animate().alpha(1f).translationY(0f).setDuration(260).withLayer()
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+                .setInterpolator(EASE).start();
         if (focusSearch) {
             search.requestFocus();
             InputMethodManager imm = getSystemService(InputMethodManager.class);

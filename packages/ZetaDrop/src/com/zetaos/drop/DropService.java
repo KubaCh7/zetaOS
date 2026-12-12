@@ -388,6 +388,10 @@ public class DropService extends Service
         s.kind = DropView.Kind.VOLUME;
         s.level = level;
         s.title = vibrate ? "vibrate" : "";
+        if (prefs.getBoolean(Prefs.HAPTIC, true) && view != null) {
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK,
+                    android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+        }
         showEvent(s, 1600, null);
     }
 
@@ -484,7 +488,7 @@ public class DropService extends Service
         event = s;
         eventAction = onTap;
         handler.removeCallbacks(endEvent);
-        handler.postDelayed(endEvent, ms);
+        handler.postDelayed(endEvent, Math.round(ms * Prefs.duration(prefs)));
         render();
     }
 
@@ -523,10 +527,11 @@ public class DropService extends Service
             s.kind = DropView.Kind.MUSIC;
         } else {
             s = new DropView.State();
-            s.kind = DropView.Kind.REST;
+            s.kind = prefs.getBoolean(Prefs.REST, true) ? DropView.Kind.REST : DropView.Kind.NONE;
         }
         s.scale = Prefs.scale(prefs);
-        s.palette = DropView.Palette.of(Prefs.mode(prefs));
+        s.palette = Prefs.palette(prefs);
+        view.setFeel(Prefs.feel(prefs));
         view.show(s);
         setTouchable(s.kind == DropView.Kind.MUSIC_CARD || s.kind == DropView.Kind.CALL
                 || s.kind == DropView.Kind.NOTIFICATION);
