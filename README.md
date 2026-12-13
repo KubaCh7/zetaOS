@@ -110,6 +110,11 @@ Na telefonie (odblokowany, pod USB), z Ubuntu:
 Raport ze zrzutami ekranu: `tests/out/phone/report.html`. W PowerShell: `tests\run_all.ps1`.
 Sam smoke test po flashu: `./tests/smoke.sh`.
 
+Zestawy: `smoke`, `settings` (każda strona Ustawień), `home` (szuflada, szukanie, style ikon),
+`drop` (głośność, ładowarka, powiadomienie, szybkie ustawienia), `perf` (zacinające się klatki).
+Domyślnie idą wszystkie te. `./tests/run_all.sh monkey` puszcza losowe dotknięcia: małpa naprawdę
+klika, więc może przełączyć Wi-Fi albo język.
+
 Haki dla testów (stan jako linie `zeta.klucz=wartość`, bez treści powiadomień):
 
 - `adb shell dumpsys activity com.zetaos.home/.HomeActivity --zeta`

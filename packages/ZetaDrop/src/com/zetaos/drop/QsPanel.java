@@ -121,6 +121,7 @@ final class QsPanel {
     void show() {
         if (showing) return;
         showing = true;
+        Ui.Accent.load(Prefs.get(c));
         build();
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, TYPE,
@@ -216,7 +217,7 @@ final class QsPanel {
             }
         };
         root.setBackgroundColor(0x73000000);
-        Glass.blurBehind(root, 70);
+        boolean blur = Glass.blurBehind(root, 70);
         root.setOnClickListener(v -> hide());
 
         LinearLayout col = new LinearLayout(c);
@@ -227,7 +228,10 @@ final class QsPanel {
         panel.setOrientation(LinearLayout.VERTICAL);
         float r = px(38);
         // liquid glass: dark enough to read without the system blur, rim catches the light
-        panel.setBackground(Glass.panel(0xC70B0B0E, 0, 0, r, r));
+        // With the system blur the panel is a dark film over the blurred screen. Without it
+        // (build without blur) it shows the blurred wallpaper instead: an honest stand-in.
+        panel.setBackground(blur ? Glass.panel(0xC70B0B0E, 0, 0, r, r)
+                : Glass.sampled(c, panel, 0xC70B0B0E, 0, 0, r, r).solid(0xF20B0B0E));
         panel.setClickable(true);
         int top = statusBar() + px(10);
         panel.setPadding(px(20), top, px(20), px(14));
@@ -291,14 +295,20 @@ final class QsPanel {
         // brightness and volume
         Slider bright = new Slider(c, R.drawable.g_sun, brightness());
         bright.setListener((v, done) -> setBrightness(v));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(50));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(54));
         slp.topMargin = px(18);
         panel.addView(bright, slp);
         AudioManager am = c.getSystemService(AudioManager.class);
         int max = Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
         Slider vol = new Slider(c, R.drawable.g_speaker, am.getStreamVolume(AudioManager.STREAM_MUSIC) / (float) max);
-        vol.setListener((v, done) -> am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(v * max), 0));
-        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(50));
+        final int[] lastStep = {-1};
+        vol.setListener((v, done) -> {
+            int step = Math.round(v * max);
+            if (step == lastStep[0]) return; // one call per real step, not per touch event
+            lastStep[0] = step;
+            try { am.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0); } catch (SecurityException ignored) { }
+        });
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(54));
         vlp.topMargin = px(10);
         panel.addView(vol, vlp);
 
@@ -377,7 +387,9 @@ final class QsPanel {
         final ImageView icon;
         final TextView name, sub;
         final int iconRes;
+        final Glass.TileBg bg = new Glass.TileBg(px(24));
         boolean on;
+        private boolean painted;
 
         Tile(String n, int res) {
             iconRes = res;
@@ -392,23 +404,36 @@ final class QsPanel {
             sub = text("", 12, GRAY, body);
             sub.setPadding(0, px(3), 0, 0);
             view.addView(sub);
+            view.setBackground(bg);
+            // sinks a little under the finger, like the home icons
+            view.setOnTouchListener((v, e) -> {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start();
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(260)
+                                .setInterpolator(new OvershootInterpolator(3f)).start();
+                        break;
+                }
+                return false;
+            });
         }
 
         void set(boolean on, String s) {
-            this.on = on;
-            GradientDrawable g;
-            if (on) {
-                g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {G1, G2});
-            } else {
-                g = new GradientDrawable();
-                g.setColor(CARD);
+            if (!painted || on != this.on) {
+                // Glass when off; when on, the accent gloss fades in over it.
+                bg.setColors(Ui.Accent.a1, Ui.Accent.a2);
+                bg.setOn(on, painted && showing);
+                int ink = Ui.Accent.ink;
+                icon.getDrawable().setTint(on ? ink : GOLD);
+                name.setTextColor(on ? ink : Color.WHITE);
+                sub.setTextColor(on ? (ink & 0x00FFFFFF) | 0xBF000000 : GRAY);
+                painted = true;
             }
-            g.setCornerRadius(px(24));
-            view.setBackground(g);
-            icon.getDrawable().setTint(on ? INK : GOLD);
-            name.setTextColor(on ? INK : Color.WHITE);
-            sub.setTextColor(on ? 0xBF1F170A : GRAY);
-            sub.setText(s);
+            this.on = on;
+            if (!s.contentEquals(sub.getText())) sub.setText(s);
         }
     }
 

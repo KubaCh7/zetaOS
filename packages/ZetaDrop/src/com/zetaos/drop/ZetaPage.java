@@ -82,6 +82,7 @@ abstract class ZetaPage extends Activity {
         medium = Typeface.create("zeta-body-medium", Typeface.NORMAL);
         semi = Typeface.create(medium, 600, false);
         bold = Typeface.create(Typeface.create("zeta-headline", Typeface.BOLD), 700, false);
+        Ui.Accent.load(Prefs.get(this)); // switches, sliders and segments follow the system style
         getWindow().setBackgroundDrawable(Glass.page(this));
         if (!Glass.ready()) {
             // First page in this process: the blurred wallpaper arrives a moment later.
@@ -94,6 +95,7 @@ abstract class ZetaPage extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         ScrollView scroll = new ScrollView(this);
+        scroll.setId(R.id.zeta_scroll); // keeps the scroll position when the page is rebuilt
         scroll.setFitsSystemWindows(true);
         scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
@@ -253,7 +255,11 @@ abstract class ZetaPage extends Activity {
     }
 
     Toggle toggleRow(LinearLayout g, int icon, String title, String sub, boolean on, Toggle.Listener l) {
-        LinearLayout r = row(g, icon, title, sub, false);
+        return toggleRow(g, icon, title, sub, false, on, l);
+    }
+
+    Toggle toggleRow(LinearLayout g, int icon, String title, String sub, boolean hi, boolean on, Toggle.Listener l) {
+        LinearLayout r = row(g, icon, title, sub, hi);
         Toggle t = new Toggle(this, on);
         r.addView(t, new LinearLayout.LayoutParams(px(50), px(30)));
         r.setOnClickListener(v -> { t.set(!t.on); l.changed(t.on); });
@@ -273,8 +279,8 @@ abstract class ZetaPage extends Activity {
 
     interface Pick { void picked(int i); }
 
-    /** Title over a row of glass pills, one selected (gold). */
-    void segRow(LinearLayout g, String title, String[] opts, int sel, Pick l) {
+    /** Title over a row of options; the chosen one sits on a glass pill that slides. sel -1: none. */
+    Segmented segRow(LinearLayout g, String title, String[] opts, int sel, Pick l) {
         if (g.getChildCount() > 0) {
             View sep = new View(this);
             sep.setBackgroundColor(SEP);
@@ -284,31 +290,14 @@ abstract class ZetaPage extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(px(16), px(14), px(16), px(14));
         box.addView(text(title, 16, Color.WHITE, medium));
-        LinearLayout bar = new LinearLayout(this);
+        Segmented bar = new Segmented(this, opts, sel, px(3), px(11), 13, GRAY);
         bar.setBackground(round(0x47000000, 14));
-        bar.setPadding(px(3), px(3), px(3), px(3));
-        TextView[] views = new TextView[opts.length];
-        for (int i = 0; i < opts.length; i++) {
-            final int k = i;
-            TextView o = text(opts[i], 13, GRAY, semi);
-            o.setGravity(Gravity.CENTER);
-            o.setOnClickListener(v -> {
-                for (int j = 0; j < views.length; j++) paintSeg(views[j], j == k);
-                l.picked(k);
-            });
-            views[i] = o;
-            paintSeg(o, i == sel);
-            bar.addView(o, new LinearLayout.LayoutParams(0, px(34), 1f));
-        }
-        LinearLayout.LayoutParams bl = fill();
+        bar.setListener(l::picked);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(40));
         bl.topMargin = px(12);
         box.addView(bar, bl);
         g.addView(box, fill());
-    }
-
-    private void paintSeg(TextView o, boolean on) {
-        o.setBackground(on ? goldGrad(11) : null);
-        o.setTextColor(on ? INK : GRAY);
+        return bar;
     }
 
     /** Slider inside a group, with a small title. */
@@ -324,7 +313,8 @@ abstract class ZetaPage extends Activity {
         box.addView(text(title, 16, Color.WHITE, medium));
         Slider s = new Slider(this, icon, value);
         s.setListener(l);
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(44));
+        // 44 dp pill plus 4 dp for it to swell into under the finger
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48));
         sl.topMargin = px(12);
         box.addView(s, sl);
         g.addView(box, fill());
@@ -476,26 +466,5 @@ abstract class ZetaPage extends Activity {
 
     void open(String action) { open(new Intent(action)); }
 
-    /** Gold switch, the same as on the Kropla page. */
-    static final class Toggle extends View {
-        interface Listener { void changed(boolean on); }
-        boolean on;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF r = new RectF();
 
-        Toggle(Context c, boolean on) { super(c); this.on = on; }
-
-        void set(boolean v) { on = v; invalidate(); }
-
-        @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight();
-            r.set(0, 0, w, h);
-            if (on) p.setShader(new LinearGradient(0, 0, w, 0, G1, G2, Shader.TileMode.CLAMP));
-            else { p.setShader(null); p.setColor(0xFF3A3A3C); }
-            c.drawRoundRect(r, h / 2, h / 2, p);
-            p.setShader(null);
-            p.setColor(on ? INK : Color.WHITE);
-            c.drawCircle(on ? w - h / 2 : h / 2, h / 2, h / 2 - h / 10, p);
-        }
-    }
 }

@@ -1,8 +1,13 @@
 # Udaje komendy Androida 11 dla testow z tests/device, zeby dalo sie je sprawdzic bez telefonu.
 # Wywolanie: sh android.sh <komenda> [argumenty]. Scenariusz w ZT_MOCK (ok albo nazwa awarii).
+# Stan "telefonu" (co jest na wierzchu, czy szuflada jest otwarta...) lezy w plikach w ZT_STATE.
 CMD="$1"; shift
 S="${ZT_MOCK:-ok}"
-STATE="${ZT_STATE:-/tmp/zt-mock-state}"
+ST="${ZT_STATE:-/tmp/zt-mock-state}"
+mkdir -p "$ST"
+get() { if [ -f "$ST/$1" ]; then cat "$ST/$1"; else echo "$2"; fi; }
+put() { echo "$2" > "$ST/$1"; }
+SW=16; SH=400   # maly udawany ekran: surowy zrzut ma kilkadziesiat kB
 
 page_class() {
     case "$1" in
@@ -13,6 +18,8 @@ page_class() {
         language) echo LanguageActivity ;; *) echo SystemSettingsActivity ;;
     esac
 }
+go_home() { put top com.zetaos.home/.HomeActivity; put drawer false; put homevis true; put query ""; put page 0; put qs false; }
+event() { put event "$1@$(date +%s)000"; put kind "$1"; }
 
 case "$CMD" in
 getprop)
@@ -26,6 +33,7 @@ cmd)
     case "$*" in
         "role get-role-holders android.app.role.HOME")
             if [ "$S" = nothome ]; then echo com.android.launcher3; else echo com.zetaos.home; fi ;;
+        "notification post "*) [ "$S" = nonotif ] || event NOTIFICATION ;;
     esac ;;
 pidof) [ "$S" = nodrop ] || echo 4321 ;;
 settings)
@@ -45,37 +53,124 @@ logcat)
     esac ;;
 wm)
     case "$1" in
-        size) echo "Physical size: 1080x2220" ;;
+        size) echo "Physical size: ${SW}x${SH}" ;;
         density) echo "Physical density: 420" ;;
     esac ;;
-input|sleep) : ;;
-screencap) printf 'PNG' > "$2" ;;
+sleep) : ;;
+date) exec /bin/date "$@" ;;
+monkey)
+    echo ":Monkey: seed=1 count=5000"
+    if [ "$S" = monkeycrash ]; then echo "// CRASH: com.zetaos.home (pid 2222)"; echo "** Monkey aborted due to error."; echo "Events injected: 312"
+    else echo "Events injected: 5000"; echo "// Monkey finished"; fi ;;
+screencap)
+    if [ "$1" = -p ]; then printf 'PNG' > "$2"; exit 0; fi
+    # surowy zrzut: 16 bajtow naglowka, potem piksele. Karta (wiersze 20..59) jest biala,
+    # kiedy widac ekran glowny; w scenariuszu "ghost" takze pod otwarta szuflada.
+    WHITE=no
+    if [ "$(get homevis true)" = true ] && [ "$(get drawer false)" = false ]; then WHITE=yes; fi
+    [ "$S" = ghost ] && WHITE=yes
+    {
+        head -c 16 /dev/zero
+        head -c $(( SW * 20 * 4 )) /dev/zero
+        if [ "$WHITE" = yes ]; then head -c $(( SW * 40 * 4 )) /dev/zero | tr '\0' '\377'; else head -c $(( SW * 40 * 4 )) /dev/zero; fi
+        head -c $(( SW * (SH - 60) * 4 )) /dev/zero
+    } > "$1" ;;
+input)
+    case "$1 $2" in
+    "keyevent KEYCODE_HOME") go_home ;;
+    "keyevent KEYCODE_BACK")
+        if [ "$(get qs false)" = true ]; then [ "$S" = qsnoback ] || put qs false
+        elif [ "$(get drawer false)" = true ]; then put drawer false; put homevis true; fi ;;
+    "keyevent KEYCODE_ENTER")
+        if [ "$(get drawer false)" = true ] && [ "$(get shown 0)" != 0 ]; then
+            put top com.zetaos.drop/.SystemSettingsActivity; put drawer false; put homevis true
+        fi ;;
+    "keyevent KEYCODE_VOLUME_UP") [ "$S" = novolume ] || event VOLUME ;;
+    "keyevent KEYCODE_APP_SWITCH") put top com.android.launcher3/com.android.quickstep.RecentsActivity ;;
+    "text "*)
+        if [ "$(get drawer false)" = true ] && [ "$S" != nosearch ]; then
+            put query "$2"
+            case "$2" in set|ust) put shown 1 ;; *) put shown 0 ;; esac
+        fi ;;
+    "swipe "*)
+        X1="$2"; Y1="$3"; X2="$4"; Y2="$5"
+        DX=$(( X2 - X1 )); DY=$(( Y2 - Y1 ))
+        [ "$DX" -ge 0 ] || DX=$(( -DX ))
+        ADY="$DY"; [ "$ADY" -ge 0 ] || ADY=$(( -ADY ))
+        if [ "$ADY" -gt "$DX" ]; then
+            if [ "$DY" -lt 0 ]; then
+                if [ "$(get top "")" = com.zetaos.home/.HomeActivity ] && [ "$S" != nodrawer ]; then
+                    put drawer true; put homevis false; put shown 18
+                fi
+            elif [ "$Y1" -lt 100 ]; then
+                [ "$S" = noqs ] || put qs true
+            fi
+        elif [ "$(get pages 2)" -gt 1 ]; then
+            if [ "$X2" -lt "$X1" ]; then put page 1; else put page 0; fi
+        fi ;;
+    "tap "*)
+        if [ "$(get qs false)" = true ] && [ "$S" != notorch ]; then
+            if [ "$(get torch false)" = true ]; then put torch false; else put torch true; fi
+        fi ;;
+    esac ;;
 am)
-    # am start -W -n com.zetaos.drop/.SystemSettingsActivity --es page <nazwa>
-    NAME=home
-    while [ $# -gt 0 ]; do [ "$1" = page ] && NAME="$2"; shift; done
-    if [ "$S" = wrongpage ] && [ "$NAME" = battery ]; then NAME=display; fi
-    page_class "$NAME" > "$STATE"
-    echo "Status: ok" ;;
+    case "$1" in
+    start)
+        case "$*" in
+            *android.intent.category.HOME*) go_home ;;
+            *)  NAME=home
+                while [ $# -gt 0 ]; do [ "$1" = page ] && NAME="$2"; shift; done
+                if [ "$S" = wrongpage ] && [ "$NAME" = battery ]; then NAME=display; fi
+                put top "com.zetaos.drop/.$(page_class "$NAME")" ;;
+        esac
+        echo "Status: ok" ;;
+    broadcast)
+        V=
+        while [ $# -gt 0 ]; do [ "$1" = icons ] && V="$2"; shift; done
+        case "$V" in
+            drop|apple|glass|dark)
+                [ "$S" = badstyle ] || put icons "$V"
+                echo "Broadcast completed: result=-1, data=\"icons=$V\"" ;;
+            *) echo "Broadcast completed: result=0, data=\"icons=$(get icons drop)\"" ;;
+        esac ;;
+    esac ;;
 dumpsys)
     case "$1 $2" in
     "activity activities")
         if [ "$S" = locked ]; then echo "  mKeyguardShowing=true"; else echo "  mKeyguardShowing=false"; fi
-        echo "    mResumedActivity: ActivityRecord{1a2b3c4 u0 com.zetaos.drop/.$(cat "$STATE" 2>/dev/null) t12}" ;;
+        echo "    mResumedActivity: ActivityRecord{1a2b3c4 u0 $(get top com.zetaos.home/.HomeActivity) t12}" ;;
     "activity com.zetaos.home/.HomeActivity")
         [ "$S" = oldhome ] && exit 0
         echo "TASK 10089:com.zetaos.home id=3 userId=0"
         echo "  ACTIVITY com.zetaos.home/.HomeActivity 4f5e6d7 pid=2222"
         echo "    zeta.version=1.0/101"
+        if [ "$(get top "")" = com.zetaos.home/.HomeActivity ]; then echo "    zeta.resumed=true"; else echo "    zeta.resumed=false"; fi
+        echo "    zeta.locale=en-US"
+        echo "    zeta.icons=$(get icons drop)"
         if [ "$S" = noglass ]; then echo "    zeta.glass.ready=false"; else echo "    zeta.glass.ready=true"; fi
-        echo "    zeta.drawer.open=false" ;;
+        echo "    zeta.home.visible=$(get homevis true)"
+        echo "    zeta.drawer.open=$(get drawer false)"
+        echo "    zeta.drawer.shown=$(get shown 0)"
+        echo "    zeta.drawer.query=$(get query "")"
+        echo "    zeta.page=$(get page 0)"
+        echo "    zeta.pages=$(get pages 2)"
+        echo "    zeta.card.rect=2,20,14,60" ;;
     "activity service")
         if [ "$S" = nodrop ]; then echo "No services match: com.zetaos.drop/.DropService"; exit 0; fi
+        case "$4 $5" in
+            "demo "*) put kind "$5" ;;
+            "qs open") put qs true ;;
+            "qs close") put qs false ;;
+        esac
         echo "SERVICE com.zetaos.drop/.DropService 9a8b7c6 pid=4321"
         echo "  Client:"
+        echo "    zeta.kind=$(get kind REST)"
         echo "    zeta.win.drop=true"
+        echo "    zeta.qs.showing=$(get qs false)"
         if [ "$S" = nolistener ]; then echo "    zeta.listener.connected=false"; else echo "    zeta.listener.connected=true"; fi
-        echo "    zeta.keys.connected=true" ;;
+        echo "    zeta.keys.connected=true"
+        [ -f "$ST/event" ] && echo "    zeta.event.0=$(get event "")"
+        if [ "$(get qs false)" = true ]; then echo "    zeta.qs.tile.2=torch,$(get torch false),8,50"; fi ;;
     "activity com.zetaos.drop/."*)
         CLS="${2#com.zetaos.drop/.}"
         echo "TASK 10090:com.zetaos.drop id=7 userId=0"
@@ -94,6 +189,16 @@ dumpsys)
         echo "  Package [$2] (abc1234):"
         echo "    codePath=/data/app/~~Qx1/$2-1"
         echo "    versionCode=101 minSdk=30 targetSdk=30" ;;
+    "battery unplug") put plugged no ;;
+    "battery set")
+        if [ "$3 $4" = "ac 1" ] && [ "$(get plugged yes)" = no ] && [ "$S" != nocharge ]; then event CHARGE; fi
+        put plugged yes ;;
+    "battery reset") put plugged yes ;;
+    "gfxinfo "*)
+        [ "$3" = reset ] && exit 0
+        echo "** Graphics info for pid 2222 [$2] **"
+        echo "Total frames rendered: 300"
+        if [ "$S" = janky ]; then echo "Janky frames: 45 (15.00%)"; else echo "Janky frames: 6 (2.00%)"; fi ;;
     esac ;;
 esac
 exit 0

@@ -239,6 +239,19 @@ public class DropView extends View {
     private boolean maskDirty = true;
     private float maskBlurPx = -1;
 
+    // Nothing below is created while drawing: the drop redraws up to 60 times a second.
+    private static final float[] BARS_SMALL = {8, 16, 11, 14}, BARS_TWO = {10, 20, 14, 17}, BARS_COVER = {15, 30, 21, 26};
+    private final float[] pulsed = new float[5];
+    private final float shortSide;
+    private Shader gradient;
+    private int gradA, gradB;
+    private float gradL = Float.NaN, gradR = Float.NaN;
+    /** Texts cut to fit, remembered until the text, its size or its room changes. */
+    private final String[] fitIn = new String[6];
+    private final CharSequence[] fitOut = new CharSequence[6];
+    private final float[] fitKey = new float[12];
+    private int fitNext;
+
     public DropView(Context c) {
         super(c);
         Typeface head = Typeface.create("zeta-headline", Typeface.NORMAL);
@@ -256,6 +269,8 @@ public class DropView extends View {
         blob.setColor(0xFF000000);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
+        android.util.DisplayMetrics dm = c.getResources().getDisplayMetrics();
+        shortSide = Math.min(dm.widthPixels, dm.heightPixels);
     }
 
     // ------------------------------------------------------------ animation
@@ -378,7 +393,8 @@ public class DropView extends View {
         boolean card = shown.kind == Kind.MUSIC_CARD || shown.kind == Kind.CALL
                 || shown.kind == Kind.NOTIFICATION;
         float s = card ? Math.min(1f, shown.scale) : shown.scale;
-        return getWidth() / DESIGN_W * s;
+        // Sized by the short side of the screen, so the drop is not twice as big in landscape.
+        return Math.min(getWidth(), shortSide) / DESIGN_W * s;
     }
 
     private float u(float v) { return v * unit(); }
@@ -426,7 +442,8 @@ public class DropView extends View {
             neck(s.n1x, s.n1w, s.n1b);
             neck(s.n2x, s.n2w, s.n2b);
             if (pulse != 0f && shown.kind == Kind.VOLUME) {
-                float[] b = s.b1.clone();
+                float[] b = pulsed;
+                System.arraycopy(s.b1, 0, b, 0, 5);
                 float dx = pulse * pulseSize, dy = pulse * pulseSize * 0.25f;
                 b[0] -= dx; b[2] += dx; b[1] -= dy; b[3] += dy;
                 body(b);
@@ -465,8 +482,14 @@ public class DropView extends View {
             fill.setColor(alpha(colors[0]));
             return;
         }
-        fill.setShader(new LinearGradient(r.left, 0, r.right, 0, colors[0], colors[1],
-                Shader.TileMode.CLAMP));
+        if (gradient == null || gradA != colors[0] || gradB != colors[1] || gradL != r.left || gradR != r.right) {
+            gradA = colors[0];
+            gradB = colors[1];
+            gradL = r.left;
+            gradR = r.right;
+            gradient = new LinearGradient(r.left, 0, r.right, 0, colors[0], colors[1], Shader.TileMode.CLAMP);
+        }
+        fill.setShader(gradient);
         fill.setColor(0xFFFFFFFF);
         fill.setAlpha(Math.round(255 * contentAlpha));
     }
@@ -475,7 +498,7 @@ public class DropView extends View {
         State s = shown;
         switch (s.kind) {
             case MUSIC:
-                bars(c, 240, 78, 3, 6, new float[] {8, 16, 11, 14}, s.palette.bars, true);
+                bars(c, 240, 78, 3, 6, BARS_SMALL, s.palette.bars, true);
                 break;
             case UNLOCK:
                 padlock(c, 240, 61, s.palette.padlock, false);
@@ -484,7 +507,7 @@ public class DropView extends View {
                 padlock(c, 240, 61, s.palette.padlock, true);
                 break;
             case TWO:
-                bars(c, 186, 74, 3, 6.5f, new float[] {10, 20, 14, 17}, s.palette.bars, true);
+                bars(c, 186, 74, 3, 6.5f, BARS_TWO, s.palette.bars, true);
                 label(c, s.time, 294, 74, 15, s.palette.twoTime, semi, Paint.Align.CENTER);
                 break;
             case TIMER:
@@ -545,8 +568,23 @@ public class DropView extends View {
         text.setTypeface(tf);
         text.setTextSize(u(size));
         text.setColor(alpha(color));
-        CharSequence t = TextUtils.ellipsize(s, text, u(maxWidth), TextUtils.TruncateAt.END);
+        CharSequence t = fit(s, u(maxWidth));
         c.drawText(t, 0, t.length(), x(left), y(baseline), text);
+    }
+
+    /** The text cut to the given width with the current paint; the last few answers are kept. */
+    private CharSequence fit(String s, float width) {
+        float size = text.getTextSize();
+        for (int i = 0; i < fitIn.length; i++) {
+            if (s.equals(fitIn[i]) && fitKey[i * 2] == width && fitKey[i * 2 + 1] == size) return fitOut[i];
+        }
+        CharSequence t = TextUtils.ellipsize(s, text, width, TextUtils.TruncateAt.END);
+        fitIn[fitNext] = s;
+        fitOut[fitNext] = t;
+        fitKey[fitNext * 2] = width;
+        fitKey[fitNext * 2 + 1] = size;
+        fitNext = (fitNext + 1) % fitIn.length;
+        return t;
     }
 
     private void ring(Canvas c, float cx, float cy, float rad, float progress) {
@@ -695,7 +733,7 @@ public class DropView extends View {
         } else {
             prepFill(s.palette.cover);
             c.drawRoundRect(r, u(18), u(18), fill);
-            bars(c, 85, 86, 4, 8, new float[] {15, 30, 21, 26}, s.palette.coverBars, true);
+            bars(c, 85, 86, 4, 8, BARS_COVER, s.palette.coverBars, true);
         }
         textAt(c, s.title, 143, 70, 19, 0xFFFFFFFF, semi, 240);
         textAt(c, s.subtitle, 143, 91, 13, 0x99FFFFFF, regular, 240);

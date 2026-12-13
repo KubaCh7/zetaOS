@@ -8,7 +8,7 @@ SH="$(command -v dash || command -v sh)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin"
-for c in getprop cmd pidof settings logcat wm input sleep screencap am dumpsys; do
+for c in getprop cmd pidof settings logcat wm input sleep screencap am dumpsys monkey; do
     printf '#!/bin/sh\nexec sh "%s/android.sh" %s "$@"\n' "$D" "$c" > "$TMP/bin/$c"
     chmod +x "$TMP/bin/$c"
 done
@@ -17,9 +17,9 @@ BAD=0
 # scenario <nazwa> <oczekiwany kod 0|1> <fragment, ktory musi byc w wynikach>...
 scenario() {
     NAME="$1"; WANT="$2"; shift 2
-    rm -rf "$TMP/out"
+    rm -rf "$TMP/out" "$TMP/state"
     ZT_MOCK="$NAME" ZT_STATE="$TMP/state" ZT_OUT="$TMP/out" PATH="$TMP/bin:$PATH" \
-        "$SH" "$ROOT/tests/device/run.sh" smoke settings > "$TMP/log" 2>&1
+        "$SH" "$ROOT/tests/device/run.sh" all > "$TMP/log" 2>&1
     GOT=$?
     [ "$GOT" = 0 ] || GOT=1
     RESULT=ok
@@ -33,7 +33,12 @@ scenario() {
 }
 
 echo "== autotest skryptow testowych ($SH)"
-scenario ok 0 "PASS|smoke|proces kropli dziala" "PASS|settings|LanguageActivity jest na wierzchu" "PASS|settings|strony nie zglosily bledow"
+scenario ok 0 "PASS|smoke|proces kropli dziala" "PASS|settings|LanguageActivity jest na wierzchu" "PASS|settings|strony nie zglosily bledow" \
+    "PASS|home|pod szuflada nie widac karty z ekranu glownego" "PASS|home|Enter otwiera pierwsze trafienie (Ustawienia)" \
+    "PASS|home|styl ikon glass: ekran przebudowany" "PASS|home|nieznany styl ikon jest odrzucany" "PASS|home|Home wraca na pierwsza strone" \
+    "PASS|drop|zmiana glosnosci pokazuje poziom w kropli" "PASS|drop|podlaczenie ladowarki pokazuje krople ladowania" \
+    "PASS|drop|powiadomienie pojawia sie w kropli" "PASS|drop|kafel Latarka przelacza latarke" "PASS|drop|Wstecz zamyka szybkie ustawienia" \
+    "PASS|drop|wyglad CALL" "PASS|perf|ekran glowny: zacinajace sie klatki" "PASS|monkey|monkey: brak crashy"
 scenario noblur 0 "WARN|smoke|blur systemu wlaczony w buildzie"
 scenario nodrop 1 "FAIL|smoke|proces kropli dziala" "FAIL|smoke|okno kropli jest na ekranie"
 scenario nolistener 1 "FAIL|smoke|nasluch powiadomien wlaczony" "FAIL|smoke|nasluch powiadomien podlaczony"
@@ -45,4 +50,16 @@ scenario wrongpage 1 "FAIL|settings|BatteryActivity jest na wierzchu"
 scenario brokenlink 1 "FAIL|settings|SecurityActivity: linki prowadza do istniejacych stron"
 scenario pageerror 1 "FAIL|settings|strony nie zglosily bledow"
 scenario locked 1 "FAIL|settings|telefon odblokowany"
+scenario ghost 1 "FAIL|home|pod szuflada nie widac karty z ekranu glownego"
+scenario nodrawer 1 "FAIL|home|machniecie w gore otwiera szuflade"
+scenario nosearch 1 "FAIL|home|pisanie trafia do pola szukania"
+scenario badstyle 1 "FAIL|home|styl ikon apple: ekran przebudowany"
+scenario novolume 1 "FAIL|drop|zmiana glosnosci pokazuje poziom w kropli"
+scenario nocharge 1 "FAIL|drop|podlaczenie ladowarki pokazuje krople ladowania"
+scenario nonotif 1 "FAIL|drop|powiadomienie pojawia sie w kropli"
+scenario noqs 1 "FAIL|drop|pociagniecie kropli otwiera szybkie ustawienia"
+scenario notorch 1 "FAIL|drop|kafel Latarka przelacza latarke"
+scenario qsnoback 1 "FAIL|drop|Wstecz zamyka szybkie ustawienia"
+scenario janky 1 "FAIL|perf|ekran glowny: zacinajace sie klatki" "FAIL|perf|szybkie ustawienia: zacinajace sie klatki"
+scenario monkeycrash 1 "FAIL|monkey|monkey: brak crashy" "FAIL|monkey|monkey: wszystkie zdarzenia wyslane"
 exit $BAD

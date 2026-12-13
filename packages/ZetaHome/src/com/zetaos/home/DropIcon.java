@@ -49,6 +49,9 @@ final class DropIcon extends Drawable {
     private final int top, bottom; // apple gradient, 0 = flat tile color
     private final RectF r = new RectF();
     private Path shape, rimShape;
+    /** Glass tiles on the home screen show the blurred wallpaper, like every glass panel. */
+    private final Glass.Frost frost;
+    private final Paint film = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private DropIcon(int tile, Drawable inner, boolean glyph, int top, int bottom) {
         fill.setColor(tile);
@@ -57,6 +60,8 @@ final class DropIcon extends Drawable {
         this.top = top;
         this.bottom = bottom;
         this.full = !glyph && apple;
+        frost = look == GLASS && tile == TILE_HOME ? new Glass.Frost() : null;
+        film.setColor(0x59000000);
         shine.setColor(0x40FFFFFF);
         fill.setDither(true);
         sheen.setDither(true);
@@ -100,9 +105,10 @@ final class DropIcon extends Drawable {
     }
 
     private static int darkGlyph(int[] col) {
-        if (col[2] != -1 && lum(col[2]) > 0.25f) return col[2];
-        if (lum(col[1]) > 0.25f && lum(col[1]) < 0.92f) return col[1];
-        if (lum(col[0]) > 0.25f && lum(col[0]) < 0.92f) return col[0];
+        // The glyph sits on a near-black tile: it needs a colour that is clearly lighter.
+        if (col[2] != -1 && lum(col[2]) > 0.45f) return col[2];
+        if (lum(col[1]) > 0.45f && lum(col[1]) < 0.92f) return col[1];
+        if (lum(col[0]) > 0.45f && lum(col[0]) < 0.92f) return col[0];
         return 0xFFFFFFFF;
     }
 
@@ -212,6 +218,12 @@ final class DropIcon extends Drawable {
             c.restore();
         } else {
             // A glyph or a shrunk icon stays inside the tile: no clip, no mask to build.
+            // Glass: frosted, so the wallpaper's lines do not run through the tile; a thin
+            // dark film keeps the white glyph readable on a bright wallpaper.
+            if (frost != null && getCallback() instanceof android.view.View
+                    && frost.draw(c, shape, (android.view.View) getCallback())) {
+                c.drawPath(shape, film);
+            }
             c.drawPath(shape, fill);
             if (inner != null) inner.draw(c);
             if (look == APPLE) {

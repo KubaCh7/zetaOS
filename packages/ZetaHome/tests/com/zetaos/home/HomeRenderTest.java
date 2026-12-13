@@ -299,6 +299,35 @@ public class HomeRenderTest {
     }
 
     @Test
+    public void longPressOpensAGlassMenu() {
+        HomeActivity a = start();
+        // on an icon: what can be done with that app
+        View clock = (View) cell(a, "Clock").getParent();
+        assertTrue(clock.performLongClick());
+        Shot.advance(400);
+        assertNotNull(a.menu);
+        assertTrue(a.menu.showing());
+        Bitmap icon = Shot.render(a, wall);
+        Shot.save(icon, "menu_icon");
+        a.onBackPressed();
+        Shot.advance(400);
+        assertNull("Back closes the menu", a.menu);
+        assertFalse("and does not open or close anything else", a.drawer.getVisibility() == View.VISIBLE);
+
+        // on an empty spot: the four icon looks, with a tick on the current one
+        assertTrue(a.pager.getChildAt(0).performLongClick());
+        Shot.advance(400);
+        assertNotNull(a.menu);
+        Bitmap home = Shot.render(a, wall);
+        Shot.save(home, "menu_home");
+        assertTrue("menu drew nothing", Shot.changed(home, icon, 0, 0, home.getWidth(), home.getHeight()) > 0.01);
+        // Home pressed while the menu is open closes just the menu
+        a.onNewIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
+        Shot.advance(400);
+        assertNull(a.menu);
+    }
+
+    @Test
     public void dumpTellsTheTestsWhatIsOnScreen() {
         HomeActivity a = start();
         StringWriter sw = new StringWriter();

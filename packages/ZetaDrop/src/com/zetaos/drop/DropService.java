@@ -96,10 +96,12 @@ public class DropService extends Service
     private DropView.State event;
     private Runnable eventAction;   // what a tap on the event does
     private final Runnable endEvent = () -> { event = null; eventAction = null; render(); };
+    /** Once a second, but only while something that counts is on screen (timer, playing card). */
+    private boolean ticking;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
+            ticking = false;
             render();
-            handler.postDelayed(this, 1000);
         }
     };
 
@@ -687,6 +689,13 @@ public class DropService extends Service
         view.setFeel(Prefs.feel(prefs));
         lastKind = s.kind;
         view.show(s);
+        boolean counts = s.kind == DropView.Kind.TIMER || s.kind == DropView.Kind.TWO
+                || s.kind == DropView.Kind.MUSIC_CARD;
+        boolean screenOn = getSystemService(android.os.PowerManager.class).isInteractive();
+        if (counts && screenOn && !ticking) {
+            ticking = true;
+            handler.postDelayed(tick, 1000);
+        }
         setTouchable(s.kind == DropView.Kind.MUSIC_CARD || s.kind == DropView.Kind.CALL
                 || s.kind == DropView.Kind.NOTIFICATION);
     }

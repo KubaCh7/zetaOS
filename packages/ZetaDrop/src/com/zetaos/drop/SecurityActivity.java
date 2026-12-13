@@ -24,7 +24,7 @@ public class SecurityActivity extends ZetaPage {
         lock = linkRow(g, R.drawable.g_lock, L.t("Blokada ekranu", "Screen lock"), null, "", false,
                 () -> open(DevicePolicyManager.ACTION_SET_NEW_PASSWORD));
         linkRow(g, R.drawable.g_finger, L.t("Odcisk palca", "Fingerprint"), null, null, false,
-                () -> open("android.settings.FINGERPRINT_ENROLL"));
+                () -> open("android.settings.FINGERPRINT_SETTINGS"));
 
         section(L.t("Ekran blokady", "Lock screen"));
         g = group();
@@ -39,14 +39,14 @@ public class SecurityActivity extends ZetaPage {
 
         section(L.t("Prywatność", "Privacy"));
         g = group();
+        // Android's privacy page holds the permission manager; opening that manager
+        // directly needs a permission this app should not carry.
         linkRow(g, R.drawable.g_shield, L.t("Uprawnienia aplikacji", "App permissions"), null, null, false,
-                () -> open("android.intent.action.MANAGE_PERMISSIONS"));
+                () -> open(Settings.ACTION_PRIVACY_SETTINGS));
         linkRow(g, R.drawable.g_location, L.t("Lokalizacja", "Location"), null, null, false,
                 () -> open(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
         linkRow(g, R.drawable.g_apps, L.t("Instalowanie nieznanych aplikacji", "Install unknown apps"), null, null, false,
                 () -> open(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES));
-        linkRow(g, R.drawable.g_eye, L.t("Więcej prywatności", "More privacy"), null, null, false,
-                () -> open(Settings.ACTION_PRIVACY_SETTINGS));
 
         g = group();
         DevicePolicyManager dpm = getSystemService(DevicePolicyManager.class);

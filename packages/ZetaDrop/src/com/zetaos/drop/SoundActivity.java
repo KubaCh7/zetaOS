@@ -36,23 +36,29 @@ public class SoundActivity extends ZetaPage {
         String[] names = {L.t("Multimedia", "Media"), L.t("Dzwonek", "Ring"),
                 L.t("Powiadomienia", "Notifications"), L.t("Alarm", "Alarm")};
         int[] icons = {R.drawable.g_music, R.drawable.g_phone, R.drawable.g_bell, R.drawable.g_alarm};
+        // Lineage ties the notification volume to the ringer by default: one slider then.
+        boolean linked = Settings.Secure.getInt(getContentResolver(), "volume_link_notification", 1) != 0;
         for (int i = 0; i < 4; i++) {
-            TextView t = text(names[i], 15, Color.WHITE, medium);
-            t.setPadding(px(4), px(14), 0, px(10));
-            card.addView(t);
             final int stream = streams[i];
             Slider s = new Slider(this, icons[i], 0f);
+            final int[] lastStep = {-1};
             s.setListener((v, done) -> {
-                int max = am.getStreamMaxVolume(stream);
+                int step = Math.round(v * am.getStreamMaxVolume(stream));
+                if (step == lastStep[0] && !done) return; // one call per real step, not per touch event
+                lastStep[0] = step;
                 try {
-                    am.setStreamVolume(stream, Math.round(v * max), done ? AudioManager.FLAG_PLAY_SOUND : 0);
+                    am.setStreamVolume(stream, step, done ? AudioManager.FLAG_PLAY_SOUND : 0);
                 } catch (SecurityException e) {
                     // Do Not Disturb may block ringer changes: open its settings instead.
                     if (done) open("android.settings.ZEN_MODE_SETTINGS");
                 }
             });
             sliders[i] = s;
-            card.addView(s, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(44)));
+            if (linked && stream == AudioManager.STREAM_NOTIFICATION) continue;
+            TextView t = text(names[i], 15, Color.WHITE, medium);
+            t.setPadding(px(4), px(14), 0, px(10));
+            card.addView(t);
+            card.addView(s, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(48)));
         }
 
         LinearLayout g = group();
@@ -69,10 +75,16 @@ public class SoundActivity extends ZetaPage {
                 () -> open("android.settings.ZEN_MODE_SETTINGS"));
 
         g = group();
-        linkRow(g, R.drawable.g_phone, L.t("Dzwonek telefonu", "Phone ringtone"), null,
-                ringtoneName(RingtoneManager.TYPE_RINGTONE), false, () -> pick(RingtoneManager.TYPE_RINGTONE, 1));
-        linkRow(g, R.drawable.g_bell, L.t("Dźwięk powiadomień", "Notification sound"), null,
-                ringtoneName(RingtoneManager.TYPE_NOTIFICATION), false, () -> pick(RingtoneManager.TYPE_NOTIFICATION, 2));
+        final TextView ring = linkRow(g, R.drawable.g_phone, L.t("Dzwonek telefonu", "Phone ringtone"), null,
+                "", false, () -> pick(RingtoneManager.TYPE_RINGTONE, 1));
+        final TextView note = linkRow(g, R.drawable.g_bell, L.t("Dźwięk powiadomień", "Notification sound"), null,
+                "", false, () -> pick(RingtoneManager.TYPE_NOTIFICATION, 2));
+        // The names come from a content provider: read them off the main thread.
+        new Thread(() -> {
+            final String a = ringtoneName(RingtoneManager.TYPE_RINGTONE);
+            final String b = ringtoneName(RingtoneManager.TYPE_NOTIFICATION);
+            runOnUiThread(() -> { if (!isDestroyed()) { ring.setText(a); note.setText(b); } });
+        }, "zeta-ringtones").start();
         boolean touch = Settings.System.getInt(getContentResolver(), Settings.System.SOUND_EFFECTS_ENABLED, 1) != 0;
         toggleRow(g, R.drawable.g_speaker, L.t("Dźwięki dotyku", "Touch sounds"), null, touch, on -> {
             try {

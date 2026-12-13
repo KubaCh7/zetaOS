@@ -1,11 +1,12 @@
 #!/system/bin/sh
 # Uruchamia zestawy testow na telefonie i sklada raport.
-# Uzycie (robi to tests/run_all): sh /data/local/tmp/zt/run.sh [smoke settings ...]
+# Uzycie (robi to tests/run_all): sh /data/local/tmp/zt/run.sh [smoke settings home drop perf | all | monkey]
 DIR="$(cd "$(dirname "$0")" && pwd)"
 . "$DIR/lib.sh"
 : > "$RES"
 START="$(date +%s)"
-[ $# -gt 0 ] || set -- smoke settings
+[ $# -gt 0 ] || set -- smoke settings home drop perf
+[ "$1" != all ] || set -- smoke settings home drop perf monkey
 for S in "$@"; do
     if [ -f "$DIR/$S.sh" ]; then . "$DIR/$S.sh"; else SUITE="$S"; bad "zestaw $S" "nie ma takiego zestawu"; fi
 done

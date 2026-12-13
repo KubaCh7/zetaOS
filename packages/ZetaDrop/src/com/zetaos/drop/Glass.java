@@ -95,7 +95,7 @@ final class Glass {
                 blur(small, 6);
                 small.setHasAlpha(false);
                 veiled = small.copy(Bitmap.Config.ARGB_8888, true);
-                new Canvas(veiled).drawColor(0x8C000000);
+                new Canvas(veiled).drawColor(0xA6000000); // dark enough for white text on any wallpaper
                 veiled.setHasAlpha(false);
                 screenW = sw;
                 screenH = sh;
@@ -380,6 +380,139 @@ final class Glass {
 
         @Override
         public boolean getPadding(Rect padding) { return false; }
+    }
+
+    /**
+     * The blurred wallpaper behind a view, for things that are not panels (icon tiles).
+     * Draws it into any shape given in the view's own coordinates.
+     */
+    static final class Frost {
+        private final Paint back = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Matrix m = new Matrix();
+        private final int[] loc = new int[2];
+        private BitmapShader shader;
+        private Bitmap shaderOf;
+        private int lastX = Integer.MIN_VALUE, lastY = Integer.MIN_VALUE;
+
+        /** False when there is no wallpaper to show: the caller draws its plain look. */
+        boolean draw(Canvas c, Path shape, View host) {
+            Bitmap b = blurred;
+            if (b == null || host == null) return false;
+            locate(host, loc);
+            if (shaderOf != b) {
+                shader = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                shaderOf = b;
+                back.setShader(shader);
+                lastX = Integer.MIN_VALUE;
+            }
+            if (loc[0] != lastX || loc[1] != lastY) {
+                lastX = loc[0];
+                lastY = loc[1];
+                m.setScale(screenW / (float) b.getWidth(), screenH / (float) b.getHeight());
+                m.postTranslate(-loc[0], -loc[1]);
+                shader.setLocalMatrix(m);
+            }
+            c.drawPath(shape, back);
+            return true;
+        }
+    }
+
+    /**
+     * Background of a quick settings tile: plain glass when off, and a gloss in the accent
+     * that fades in when it is switched on.
+     */
+    static final class TileBg extends Drawable {
+        private final Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint accent = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimOff = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimOn = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF(), in = new RectF();
+        private final float radius;
+        private int a1 = 0xFFF0D79E, a2 = 0xFFA8844F;
+        private float x, v, target; // 0 = off, 1 = on, moved by a small spring
+        private long last;
+        private boolean dirty = true;
+
+        TileBg(float radius) {
+            this.radius = radius;
+            glass.setColor(0x1FFFFFFF);
+            float w = Math.max(1f, android.content.res.Resources.getSystem().getDisplayMetrics().density);
+            rimOff.setStyle(Paint.Style.STROKE);
+            rimOff.setStrokeWidth(w);
+            rimOn.setStyle(Paint.Style.STROKE);
+            rimOn.setStrokeWidth(w);
+        }
+
+        /** Colours of the gloss (the system accent, light and dark end). */
+        void setColors(int light, int dark) {
+            if (light == a1 && dark == a2) return;
+            a1 = light;
+            a2 = dark;
+            dirty = true;
+            invalidateSelf();
+        }
+
+        boolean on() { return target > 0.5f; }
+
+        void setOn(boolean on, boolean animate) {
+            target = on ? 1f : 0f;
+            if (!animate) { x = target; v = 0f; }
+            last = 0;
+            invalidateSelf();
+        }
+
+        @Override
+        protected void onBoundsChange(Rect b) {
+            r.set(b);
+            float w = rimOff.getStrokeWidth() / 2f;
+            in.set(r);
+            in.inset(w, w);
+            dirty = true;
+        }
+
+        private void shaders() {
+            dirty = false;
+            accent.setShader(new LinearGradient(r.left, r.top, r.right, r.top + r.height() * 0.6f, a1, a2, Shader.TileMode.CLAMP));
+            sheen.setShader(new LinearGradient(0, r.top, 0, r.top + r.height() * 0.55f, 0x38FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            rimOff.setShader(new LinearGradient(0, r.top, 0, r.bottom, 0x73FFFFFF, 0x0FFFFFFF, Shader.TileMode.CLAMP));
+            rimOn.setShader(new LinearGradient(0, r.top, 0, r.bottom, (a1 & 0x00FFFFFF) | 0xB3000000,
+                    (a2 & 0x00FFFFFF) | 0x1A000000, Shader.TileMode.CLAMP));
+        }
+
+        @Override
+        public void draw(Canvas c) {
+            if (dirty) shaders();
+            long now = android.view.animation.AnimationUtils.currentAnimationTimeMillis();
+            float dt = last == 0 ? 1f / 60f : Math.max(0.001f, Math.min(1f / 30f, (now - last) / 1000f));
+            last = now;
+            boolean moving = x != target || v != 0f;
+            if (moving) {
+                float h = dt * 0.5f;
+                for (int i = 0; i < 2; i++) {
+                    v += (-260f * (x - target) - 26f * v) * h;
+                    x += v * h;
+                }
+                if (Math.abs(x - target) < 0.002f && Math.abs(v) < 0.02f) { x = target; v = 0f; }
+            }
+            float a = x < 0f ? 0f : x > 1f ? 1f : x;
+            c.drawRoundRect(r, radius, radius, glass);
+            accent.setAlpha(Math.round(224 * a));
+            c.drawRoundRect(r, radius, radius, accent);
+            sheen.setAlpha(Math.round(255 * (0.4f + 0.6f * a)));
+            c.drawRoundRect(r, radius, radius, sheen);
+            rimOff.setAlpha(Math.round(255 * (1f - a)));
+            c.drawRoundRect(in, radius, radius, rimOff);
+            rimOn.setAlpha(Math.round(255 * a));
+            c.drawRoundRect(in, radius, radius, rimOn);
+            if (x != target || v != 0f) invalidateSelf();
+            else last = 0;
+        }
+
+        @Override public void getOutline(Outline o) { o.setRoundRect(getBounds(), radius); }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter cf) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     /** Three-pass box blur in place (approximates a gaussian). */

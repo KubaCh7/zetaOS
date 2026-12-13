@@ -53,3 +53,53 @@ awake() {
     fi
     ok "telefon odblokowany"
 }
+
+# Rozmiar ekranu w pikselach: ustawia W i H.
+screen() {
+    SZ="$(wm size 2>/dev/null | tr -d '\r' | sed -n 's/.*: *\([0-9][0-9]*\)x\([0-9][0-9]*\).*/\1 \2/p' | tail -1)"
+    W="${SZ% *}"; H="${SZ#* }"
+}
+
+# rect <"l,t,r,b">: ustawia RL RT RR RB
+rect() {
+    RL="${1%%,*}"; R_="${1#*,}"; RT="${R_%%,*}"; R_="${R_#*,}"; RR="${R_%%,*}"; RB="${R_#*,}"
+}
+
+# white <l> <t> <r> <b>: ile prawie bialych pikseli jest w prostokacie (co 6. wiersz).
+# Czyta surowy zrzut ekranu, wiec nie potrzebuje niczego poza tym, co jest w systemie.
+white() {
+    RAW="$OUT/.cap.raw"
+    screencap "$RAW" 2>/dev/null || { echo -1; return; }
+    screen
+    HDR=$(( ($(wc -c < "$RAW") - W * H * 4) / 4 ))
+    WN=0; WY="$2"
+    while [ "$WY" -lt "$4" ]; do
+        WC="$(dd if="$RAW" bs=4 skip=$(( HDR + WY * W + $1 )) count=$(( $3 - $1 )) 2>/dev/null \
+            | od -An -v -tu1 -w4 | while read -r r g b a; do
+                if [ "${r:-0}" -gt 235 ] && [ "${g:-0}" -gt 235 ] && [ "${b:-0}" -gt 235 ]; then echo x; fi
+            done | wc -l)"
+        WN=$(( WN + WC ))
+        WY=$(( WY + 6 ))
+    done
+    rm -f "$RAW"
+    echo "$WN"
+}
+
+# wait_for <sekundy> <komenda...>: powtarza komende co pol sekundy, az sie uda
+wait_for() {
+    WT=$(( $1 * 2 )); shift
+    while [ "$WT" -gt 0 ]; do
+        if "$@"; then return 0; fi
+        sleep 0.5
+        WT=$(( WT - 1 ))
+    done
+    return 1
+}
+
+# Procent zacinajacych sie klatek aplikacji od ostatniego "reset" (liczba calkowita), albo pusto.
+janky() {
+    dumpsys gfxinfo "$1" 2>/dev/null | tr -d '\r' | sed -n 's/^ *Janky frames: *[0-9]* *(\([0-9]*\)[.,]*[0-9]*%).*/\1/p' | head -1
+}
+frames() {
+    dumpsys gfxinfo "$1" 2>/dev/null | tr -d '\r' | sed -n 's/^ *Total frames rendered: *\([0-9]*\).*/\1/p' | head -1
+}

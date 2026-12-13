@@ -29,7 +29,13 @@ public class BatteryActivity extends ZetaPage {
         saver = toggleRow(g, R.drawable.g_leaf, L.t("Oszczędzanie baterii", "Battery saver"),
                 L.t("Mniej tła, ciemniej, dłużej", "Less background, longer life"), pm.isPowerSaveMode(), on -> {
                     try {
-                        pm.getClass().getMethod("setPowerSaveModeEnabled", boolean.class).invoke(pm, on);
+                        Object done = pm.getClass().getMethod("setPowerSaveModeEnabled", boolean.class).invoke(pm, on);
+                        if (Boolean.FALSE.equals(done)) {
+                            // Android refuses while the phone is charging: say so, do not pretend.
+                            saver.set(pm.isPowerSaveMode());
+                            android.widget.Toast.makeText(this, L.t("Niedostępne podczas ładowania",
+                                    "Not available while charging"), android.widget.Toast.LENGTH_SHORT).show();
+                        }
                     } catch (Exception e) {
                         open(Settings.ACTION_BATTERY_SAVER_SETTINGS);
                     }
@@ -45,19 +51,24 @@ public class BatteryActivity extends ZetaPage {
         g = group();
         linkRow(g, R.drawable.g_apps, L.t("Zużycie przez aplikacje", "Usage by apps"), null, null, false,
                 () -> open(Intent.ACTION_POWER_USAGE_SUMMARY));
-        linkRow(g, R.drawable.g_gear, L.t("Więcej ustawień baterii", "More battery settings"), null, null, false,
-                () -> open(Intent.ACTION_POWER_USAGE_SUMMARY));
+        linkRow(g, R.drawable.g_gear, L.t("Ustawienia oszczędzania", "Battery saver settings"), null, null, false,
+                () -> open(Settings.ACTION_BATTERY_SAVER_SETTINGS));
     }
 
     private final BroadcastReceiver battery = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent b) { show(b); }
+        @Override public void onReceive(Context c, Intent b) {
+            if (Intent.ACTION_BATTERY_CHANGED.equals(b.getAction())) show(b);
+            else saver.set(getSystemService(PowerManager.class).isPowerSaveMode());
+        }
     };
 
     @Override
     protected void onResume() {
         super.onResume();
-        Intent b = registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (b != null) show(b);
+        IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+        f.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+        Intent b = registerReceiver(battery, f);
+        if (b != null && Intent.ACTION_BATTERY_CHANGED.equals(b.getAction())) show(b);
         saver.set(getSystemService(PowerManager.class).isPowerSaveMode());
     }
 

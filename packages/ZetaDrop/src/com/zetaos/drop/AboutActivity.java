@@ -33,7 +33,7 @@ public class AboutActivity extends ZetaPage {
         infoRow(g, R.drawable.g_storage, L.t("Pamięć", "Storage"),
                 Formatter.formatShortFileSize(this, total - free) + " / " + Formatter.formatShortFileSize(this, total));
 
-        section("Software");
+        section(L.t("Oprogramowanie", "Software"));
         g = group();
         infoRow(g, R.drawable.g_info, L.t("Wersja Androida", "Android version"), Build.VERSION.RELEASE);
         infoRow(g, R.drawable.g_shield, L.t("Poprawki zabezpieczeń", "Security patch"), Build.VERSION.SECURITY_PATCH);

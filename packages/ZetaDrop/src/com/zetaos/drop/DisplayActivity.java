@@ -23,9 +23,16 @@ public class DisplayActivity extends ZetaPage {
 
         LinearLayout g = group();
         bright = sliderRow(g, R.drawable.g_sun, L.t("Jasność", "Brightness"), brightness(), (v, done) -> {
-            sysPut(Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
-            sysPut(Settings.System.SCREEN_BRIGHTNESS, Math.max(1, Math.round(v * v * 255)));
-            if (auto != null) auto.set(false);
+            // One settings write per real change, not two per touch event.
+            if (auto != null && auto.on) {
+                sysPut(Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+                auto.set(false);
+            }
+            int level = Math.max(1, Math.round(v * v * 255));
+            if (level != lastLevel) {
+                lastLevel = level;
+                sysPut(Settings.System.SCREEN_BRIGHTNESS, level);
+            }
         });
         auto = toggleRow(g, R.drawable.g_display, L.t("Jasność automatyczna", "Adaptive brightness"), null,
                 sysOn(Settings.System.SCREEN_BRIGHTNESS_MODE, 0),
@@ -41,28 +48,32 @@ public class DisplayActivity extends ZetaPage {
                 open("android.settings.DARK_THEME_SETTINGS");
             }
         });
-        linkRow(g, R.drawable.g_eye, L.t("Podświetlenie nocne", "Night light"), L.t("Cieplejsze kolory wieczorem",
-                "Warmer colors in the evening"), null, false, () -> open("android.settings.NIGHT_DISPLAY_SETTINGS"));
+        // Only where the phone can do it: on other builds this row led nowhere.
+        if (getPackageManager().resolveActivity(new Intent("android.settings.NIGHT_DISPLAY_SETTINGS"), 0) != null) {
+            linkRow(g, R.drawable.g_eye, L.t("Podświetlenie nocne", "Night light"), L.t("Cieplejsze kolory wieczorem",
+                    "Warmer colors in the evening"), null, false, () -> open("android.settings.NIGHT_DISPLAY_SETTINGS"));
+        }
         toggleRow(g, R.drawable.g_rotate, L.t("Autoobracanie", "Auto-rotate"), null,
                 sysOn(Settings.System.ACCELEROMETER_ROTATION, 0),
                 on -> sysPut(Settings.System.ACCELEROMETER_ROTATION, on ? 1 : 0));
 
         g = group();
         int t = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 30000);
-        int ti = 1;
+        int ti = -1; // nothing highlighted when the current value is not one of ours
         for (int i = 0; i < TIMEOUTS.length; i++) if (TIMEOUTS[i] == t) ti = i;
         segRow(g, L.t("Wygaszanie ekranu", "Screen timeout"),
                 new String[] {"15 s", "30 s", "1 min", "2 min", "5 min", "10 min"}, ti,
                 i -> sysPut(Settings.System.SCREEN_OFF_TIMEOUT, TIMEOUTS[i]));
         float fs = Settings.System.getFloat(getContentResolver(), Settings.System.FONT_SCALE, 1f);
-        int fi = 1;
+        int fi = -1;
         for (int i = 0; i < SCALES.length; i++) if (Math.abs(SCALES[i] - fs) < 0.02f) fi = i;
-        segRow(g, L.t("Rozmiar tekstu", "Text size"),
+        Segmented size = segRow(g, L.t("Rozmiar tekstu", "Text size"),
                 new String[] {L.t("Mały", "Small"), L.t("Domyślny", "Default"), L.t("Duży", "Large"), L.t("Max", "Max")}, fi,
                 i -> {
                     try { Settings.System.putFloat(getContentResolver(), Settings.System.FONT_SCALE, SCALES[i]); }
                     catch (RuntimeException e) { open(Settings.ACTION_DISPLAY_SETTINGS); }
                 });
+        size.deferMs = 220; // every screen is rebuilt: let the pill arrive first
 
         g = group();
         linkRow(g, R.drawable.g_palette, L.t("Tapeta", "Wallpaper"), null, null, false,
@@ -72,6 +83,8 @@ public class DisplayActivity extends ZetaPage {
         linkRow(g, R.drawable.g_gear, L.t("Więcej ustawień wyświetlacza", "More display settings"), null, null, false,
                 () -> open(Settings.ACTION_DISPLAY_SETTINGS));
     }
+
+    private int lastLevel = -1;
 
     private float brightness() {
         int b = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);

@@ -83,6 +83,9 @@ public class HomeActivity extends Activity {
     private EditText search;
     private GestureDetector gestures, closeGesture;
     LinearLayout homePill;
+    GlassMenu menu;
+    private float downX, downY;       // where the finger last went down, for the menu
+    private int insetTop, insetBottom;
     private boolean drawerOpen, resumed;
     private List<Event> cachedEvents = new ArrayList<>();
     private String cachedEventsKey = "";
@@ -138,6 +141,8 @@ public class HomeActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             int top = Math.max(Ui.u(54), insets.getSystemWindowInsetTop() + Ui.u(14));
             int bottom = insets.getSystemWindowInsetBottom();
+            insetTop = insets.getSystemWindowInsetTop();
+            insetBottom = bottom;
             // Side padding lives inside each page, so pages are not cut off while swiping.
             home.setPadding(0, top + Ui.u(16), 0, bottom + Ui.u(18));
             FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) sheet.getLayoutParams();
@@ -177,6 +182,12 @@ public class HomeActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            downX = ev.getX();
+            downY = ev.getY();
+        }
+        // A swipe on the open menu must not open or close the drawer underneath.
+        if (menu != null && menu.showing()) return super.dispatchTouchEvent(ev);
         boolean took = (drawerOpen ? closeGesture : gestures).onTouchEvent(ev);
         if (took && ev.getActionMasked() == MotionEvent.ACTION_UP) {
             // The fling opened or closed the drawer: do not also click what is under the finger.
@@ -233,6 +244,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onPause() {
         resumed = false;
+        closeMenu(false);
         super.onPause();
     }
 
@@ -263,6 +275,7 @@ public class HomeActivity extends Activity {
         View from = launchedFrom;
         launched = false;
         launchedFrom = null;
+        closeMenu(false);
         closeDrawerNow();
         String pkg = gc.component.getPackageName();
         View cell = null;
@@ -380,33 +393,114 @@ public class HomeActivity extends Activity {
         });
     }
 
+    private void closeMenu(boolean animate) {
+        if (menu == null) return;
+        if (animate) menu.dismiss(); else menu.dismissNow();
+        menu = null;
+    }
+
+    private void showMenu(RectF anchor, List<GlassMenu.Entry> entries) {
+        closeMenu(false);
+        if (anchor == null || root.getWidth() == 0) return;
+        root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        menu = GlassMenu.show(root, anchor, entries, insetTop, insetBottom, null);
+    }
+
     /** Long press on an empty spot: icon look, wallpaper, drop settings. */
     private boolean homeMenu(View anchor) {
-        android.widget.PopupMenu m = new android.widget.PopupMenu(this, anchor);
         String[] looks = {"drop", "apple", "glass", "dark"};
         String[] names = {L.t("Ikony: Kropla (złote)", "Icons: Drop (gold)"), L.t("Ikony: Apple (kolorowe)", "Icons: Apple (color)"),
-                L.t("Ikony: Szkło (liquid glass)", "Icons: Glass (liquid glass)"), L.t("Ikony: Ciemne (iOS 18)", "Icons: Dark (iOS 18)")};
+                L.t("Ikony: Szkło (liquid glass)", "Icons: Glass (liquid glass)"), L.t("Ikony: Ciemne", "Icons: Dark")};
         String cur = DropIcon.styleName();
-        for (int i = 0; i < 4; i++) m.getMenu().add(0, 10 + i, i, (looks[i].equals(cur) ? "✓ " : "    ") + names[i]);
-        m.getMenu().add(0, 3, 5, L.t("Tapeta", "Wallpaper"));
-        m.getMenu().add(0, 4, 6, L.t("Ustawienia kropli", "Drop settings"));
-        m.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
-                case 10: case 11: case 12: case 13:
-                    setIconStyle(looks[item.getItemId() - 10]);
-                    break;
-                case 3:
-                    start(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER),
-                            L.t("Tapeta", "Wallpaper")));
-                    break;
-                case 4:
-                    start(new Intent().setClassName("com.zetaos.drop", "com.zetaos.drop.SettingsActivity"));
-                    break;
-            }
-            return true;
-        });
-        m.show();
+        List<GlassMenu.Entry> e = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            final String look = looks[i];
+            e.add(new GlassMenu.Entry(names[i], () -> setIconStyle(look)).checked(look.equals(cur)));
+        }
+        e.add(GlassMenu.Entry.divider());
+        e.add(new GlassMenu.Entry(L.t("Tapeta", "Wallpaper"), () -> start(Intent.createChooser(
+                new Intent(Intent.ACTION_SET_WALLPAPER), L.t("Tapeta", "Wallpaper")))));
+        e.add(new GlassMenu.Entry(L.t("Ustawienia kropli", "Drop settings"),
+                () -> start(new Intent().setClassName("com.zetaos.drop", "com.zetaos.drop.SettingsActivity"))));
+        float d = Ui.uf(4);
+        showMenu(new RectF(downX - d, downY - d, downX + d, downY + d), e);
         return true;
+    }
+
+    /** Long press on an app icon: its shortcuts, then what can be done with the icon and the app. */
+    private boolean appMenu(View cell, final String pkg, final String component, boolean onHome) {
+        List<GlassMenu.Entry> e = new ArrayList<>();
+        if (component != null) {
+            if (onHome) e.add(new GlassMenu.Entry(L.t("Usuń z ekranu głównego", "Remove from home"),
+                    () -> removeFromHome(component)));
+            else e.add(new GlassMenu.Entry(L.t("Dodaj do ekranu głównego", "Add to home screen"),
+                    () -> addToHome(component)));
+        }
+        e.add(new GlassMenu.Entry(L.t("Informacje o aplikacji", "App info"), () -> appInfo(pkg)));
+        if (!isSystemApp(pkg)) {
+            e.add(new GlassMenu.Entry(L.t("Odinstaluj", "Uninstall"), () -> start(
+                    new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)))).destructive());
+        }
+        showMenu(restRect(iconOf(cell)), e);
+        addShortcuts(menu, pkg);
+        return true;
+    }
+
+    private boolean isSystemApp(String pkg) {
+        try {
+            return (getPackageManager().getApplicationInfo(pkg, 0).flags
+                    & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+        } catch (PackageManager.NameNotFoundException e) {
+            return true; // nothing to uninstall
+        }
+    }
+
+    /** The app's own shortcuts (new message, new tab...) join the menu a moment after it opens. */
+    private void addShortcuts(final GlassMenu m, final String pkg) {
+        if (m == null || io.isShutdown()) return;
+        io.execute(() -> {
+            final List<GlassMenu.Entry> out = new ArrayList<>();
+            try {
+                final android.content.pm.LauncherApps la = getSystemService(android.content.pm.LauncherApps.class);
+                if (la == null || !la.hasShortcutHostPermission()) return;
+                android.content.pm.LauncherApps.ShortcutQuery q = new android.content.pm.LauncherApps.ShortcutQuery()
+                        .setPackage(pkg)
+                        .setQueryFlags(android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+                                | android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST);
+                List<android.content.pm.ShortcutInfo> found = la.getShortcuts(q, android.os.Process.myUserHandle());
+                if (found == null) return;
+                List<android.content.pm.ShortcutInfo> list = new ArrayList<>();
+                for (android.content.pm.ShortcutInfo si : found) if (si.isEnabled()) list.add(si);
+                Collections.sort(list, (a, b) -> a.isDeclaredInManifest() != b.isDeclaredInManifest()
+                        ? (a.isDeclaredInManifest() ? -1 : 1) : Integer.compare(a.getRank(), b.getRank()));
+                int dpi = getResources().getDisplayMetrics().densityDpi;
+                for (int i = 0; i < Math.min(4, list.size()); i++) {
+                    final android.content.pm.ShortcutInfo si = list.get(i);
+                    CharSequence label = si.getShortLabel() != null ? si.getShortLabel() : si.getLongLabel();
+                    if (label == null) continue;
+                    out.add(new GlassMenu.Entry(label.toString(), () -> {
+                        try {
+                            la.startShortcut(si, null, null);
+                        } catch (RuntimeException e) {
+                            android.widget.Toast.makeText(this, L.t("Nie można otworzyć skrótu", "Cannot open the shortcut"),
+                                    android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    }).icon(la.getShortcutIconDrawable(si, dpi)));
+                }
+            } catch (RuntimeException e) {
+                return; // not the default home yet, or the user is locked: no shortcuts
+            }
+            if (!out.isEmpty()) runOnUiThread(() -> { if (m == menu && m.showing()) m.append(out); });
+        });
+    }
+
+    /** Long press on one of the first-page icons: the app that stands behind it. */
+    private boolean slotMenu(Slot s, View cell) {
+        PackageManager pm = getPackageManager();
+        for (String p : slotPackages(s)) {
+            if (pm.getLaunchIntentForPackage(p) != null) return appMenu(cell, p, null, true);
+        }
+        return homeMenu(cell);
     }
 
     private void setIconStyle(String look) {
@@ -437,13 +531,15 @@ public class HomeActivity extends Activity {
             onContract(gc);
             return;
         }
+        if (menu != null && menu.showing()) { closeMenu(true); return; }
         if (alreadyHome && !drawerOpen) pager.goTo(0, true);
         closeDrawer();
     }
 
     @Override
     public void onBackPressed() {
-        if (drawerOpen) closeDrawer(); // a home screen never finishes
+        if (menu != null && menu.showing()) closeMenu(true);
+        else if (drawerOpen) closeDrawer(); // a home screen never finishes
         else if (pager.page() > 0) pager.goTo(0, true);
     }
 
@@ -603,6 +699,7 @@ public class HomeActivity extends Activity {
         cell.setContentDescription(s.name);
         cell.setTag(new CellInfo(0, index, null, slotPackages(s)));
         cell.setOnClickListener(v -> launchSlot(s, v));
+        cell.setOnLongClickListener(v -> slotMenu(s, v));
         pressable(cell);
         return cell;
     }
@@ -964,16 +1061,7 @@ public class HomeActivity extends Activity {
         });
         drawerGrid.setOnItemLongClickListener((parent, v, pos, id) -> {
             App a = adapter.getItem(pos);
-            android.widget.PopupMenu m = new android.widget.PopupMenu(this, v);
-            m.getMenu().add(0, 1, 0, L.t("Dodaj do ekranu głównego", "Add to home screen"));
-            m.getMenu().add(0, 2, 1, L.t("Informacje o aplikacji", "App info"));
-            m.setOnMenuItemClickListener(item -> {
-                if (item.getItemId() == 1) addToHome(a.launch.getComponent().flattenToString());
-                else appInfo(a.pkg);
-                return true;
-            });
-            m.show();
-            return true;
+            return appMenu(v, a.pkg, a.launch.getComponent().flattenToString(), false);
         });
         col.addView(drawerGrid, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -1061,6 +1149,7 @@ public class HomeActivity extends Activity {
     }
 
     private void rebuildPages() {
+        closeMenu(false); // its icon is about to be replaced
         if (pages.isEmpty()) loadPages();
         while (pager.getChildCount() > 1) pager.removeViewAt(1);
         for (int p = 0; p < pages.size(); p++) pager.addView(buildPage(pages.get(p), p + 1));
@@ -1108,18 +1197,7 @@ public class HomeActivity extends Activity {
             cell.setTag(new CellInfo(page, i, comp, cn.getPackageName()));
             cell.setOnClickListener(v -> start(launch, v));
             pressable(cell);
-            cell.setOnLongClickListener(v -> {
-                android.widget.PopupMenu m = new android.widget.PopupMenu(this, v);
-                m.getMenu().add(0, 1, 0, L.t("Usuń z ekranu głównego", "Remove from home"));
-                m.getMenu().add(0, 2, 1, L.t("Informacje o aplikacji", "App info"));
-                m.setOnMenuItemClickListener(item -> {
-                    if (item.getItemId() == 1) removeFromHome(comp);
-                    else appInfo(cn.getPackageName());
-                    return true;
-                });
-                m.show();
-                return true;
-            });
+            cell.setOnLongClickListener(v -> appMenu(v, cn.getPackageName(), comp, true));
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
                     GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1f));
             lp.width = 0;

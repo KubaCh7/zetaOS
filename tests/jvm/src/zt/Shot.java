@@ -59,6 +59,7 @@ public final class Shot {
             try { Thread.sleep(25); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             // one frame of clock time each round, so layout passes and animations run too
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(17, TimeUnit.MILLISECONDS);
+            drawWatched();
         }
     }
 
@@ -67,6 +68,30 @@ public final class Shot {
         // Frame by frame: one big jump would deliver a single frame.
         for (long t = 0; t < ms; t += 16) {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(Math.min(16, ms - t), TimeUnit.MILLISECONDS);
+            drawWatched();
+        }
+    }
+
+    private static final java.util.List<View> watched = new java.util.ArrayList<>();
+    private static final android.graphics.Picture scratch = new android.graphics.Picture();
+
+    /**
+     * Controls that animate themselves from onDraw (the liquid switch, slider, segments)
+     * only move when they are drawn. On a phone every frame draws them; here a watched
+     * view is drawn once per frame of {@link #advance} and {@link #settle}.
+     */
+    public static void watch(View root) {
+        if (!watched.contains(root)) watched.add(root);
+    }
+
+    public static void unwatchAll() { watched.clear(); }
+
+    private static void drawWatched() {
+        for (View v : watched) {
+            if (v.getWidth() == 0 || v.getHeight() == 0) continue;
+            Canvas c = scratch.beginRecording(v.getWidth(), v.getHeight());
+            v.draw(c);
+            scratch.endRecording();
         }
     }
 

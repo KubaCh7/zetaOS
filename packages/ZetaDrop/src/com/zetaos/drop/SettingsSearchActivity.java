@@ -163,13 +163,13 @@ public class SettingsSearchActivity extends ZetaPage {
         act("Pamięć", "Storage", "Urządzenie", "Device", R.drawable.g_apps, "pamiec miejsce pliki storage", Settings.ACTION_INTERNAL_STORAGE_SETTINGS);
         add("Aplikacje", "Apps", "Wszystkie aplikacje", "All apps", R.drawable.g_apps, "aplikacje apki odinstaluj", () -> startActivity(new Intent(this, AppsActivity.class)));
         act("Domyślne aplikacje", "Default apps", "Aplikacje", "Apps", R.drawable.g_apps, "domyslne przegladarka launcher ekran glowny", Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS);
-        act("Uprawnienia", "Permissions", "Prywatność", "Privacy", R.drawable.g_lock, "uprawnienia aparat mikrofon", "android.intent.action.MANAGE_PERMISSIONS");
+        act("Uprawnienia", "Permissions", "Prywatność", "Privacy", R.drawable.g_lock, "uprawnienia aparat mikrofon", Settings.ACTION_PRIVACY_SETTINGS);
         add("Zabezpieczenia", "Security", "Blokada, odcisk palca", "Lock, fingerprint", R.drawable.g_shield, "blokada ekranu pin haslo wzor odcisk palca security", () -> startActivity(new Intent(this, SecurityActivity.class)));
         act("Prywatność", "Privacy", "Zabezpieczenia", "Security", R.drawable.g_lock, "prywatnosc", Settings.ACTION_PRIVACY_SETTINGS);
         act("Lokalizacja", "Location", "Prywatność", "Privacy", R.drawable.g_location, "gps lokalizacja", Settings.ACTION_LOCATION_SOURCE_SETTINGS);
         act("Tryb samolotowy", "Airplane mode", "Sieć", "Network", R.drawable.g_plane, "samolot", Settings.ACTION_AIRPLANE_MODE_SETTINGS);
         act("Dane mobilne", "Mobile data", "Sieć", "Network", R.drawable.g_wifi, "dane lte sim internet roaming", Settings.ACTION_DATA_ROAMING_SETTINGS);
-        act("Hotspot", "Hotspot", "Sieć", "Network", R.drawable.g_wifi, "hotspot tethering udostepnianie", Settings.ACTION_WIRELESS_SETTINGS);
+        act("Hotspot", "Hotspot", "Sieć", "Network", R.drawable.g_wifi, "hotspot tethering udostepnianie", "android.settings.TETHER_SETTINGS");
         act("NFC", "NFC", "Połączone urządzenia", "Connected devices", R.drawable.g_bt, "nfc platnosci", Settings.ACTION_NFC_SETTINGS);
         act("Konta", "Accounts", "Synchronizacja", "Sync", R.drawable.g_info, "konto google synchronizacja", Settings.ACTION_SYNC_SETTINGS);
         act("Ułatwienia dostępu", "Accessibility", "System", "System", R.drawable.g_info, "dostepnosc", Settings.ACTION_ACCESSIBILITY_SETTINGS);

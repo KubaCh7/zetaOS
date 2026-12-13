@@ -17,7 +17,6 @@ for P in $PAGES; do
     sleep 2
     shot "settings_$NAME"
     is "$CLS jest na wierzchu" "com.zetaos.drop/.$CLS" "$(resumed)"
-    [ "$CLS" = SettingsActivity ] && continue   # strona Kropli nie ma jeszcze haka stanu
     Z="$(zpage "$CLS" links)"
     is "$CLS odpowiada" "$CLS" "$(echo "$Z" | zval page)"
     BROKEN="$(echo "$Z" | grep -E '^ *zeta\.link\.[0-9]*=(MISSING|DENIED|NONE)' | sed 's/^ *zeta\.link\.[0-9]*=//' | tr '\n' ';')"

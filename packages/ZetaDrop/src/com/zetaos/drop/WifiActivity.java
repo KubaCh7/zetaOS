@@ -72,7 +72,9 @@ public class WifiActivity extends ZetaPage {
     private void refresh() {
         listing = true; // network names stay out of the test dump
         boolean on = wm.isWifiEnabled();
-        sw.set(on);
+        int state = wm.getWifiState();
+        // On, or on its way: so the switch does not flick back while the radio starts.
+        sw.set(state == WifiManager.WIFI_STATE_ENABLED || state == WifiManager.WIFI_STATE_ENABLING);
         current.removeAllViews();
         list.removeAllViews();
         String now = "";
