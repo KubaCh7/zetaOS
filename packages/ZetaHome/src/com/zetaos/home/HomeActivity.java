@@ -1844,19 +1844,24 @@ public class HomeActivity extends Activity {
         if (drawerOpen) return;
         drawerOpen = true;
         loadAppsAsync();
-        search.setText("");
-        drawerGrid.setSelection(0);
+        // Only when something changed: filtering again rebinds every cell of the grid, and
+        // the phone measured that as most of the first frames of the opening.
+        if (search.length() > 0) search.setText("");
+        if (drawerGrid.getFirstVisiblePosition() != 0) drawerGrid.setSelection(0);
+        // The sheet is opaque and slides over the home screen, which stays still underneath
+        // and is hidden once covered. (Fading and shrinking the home screen as well meant two
+        // full-screen layers per frame, too much for this phone's GPU.)
         home.animate().cancel();
-        home.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(180)
-                .setInterpolator(EASE).withLayer()
-                .withEndAction(() -> { if (drawerOpen) home.setVisibility(View.INVISIBLE); }).start();
+        home.setAlpha(1f);
+        home.setScaleX(1f);
+        home.setScaleY(1f);
         sheet.animate().cancel();
         if (drawer.getVisibility() != View.VISIBLE) {
             sheet.setTranslationY(root.getHeight());
             drawer.setVisibility(View.VISIBLE);
         }
         sheet.animate().translationY(0f).setDuration(320).setInterpolator(EASE).withLayer()
-                .withEndAction(null).start();
+                .withEndAction(() -> { if (drawerOpen) home.setVisibility(View.INVISIBLE); }).start();
         if (focusSearch) {
             search.requestFocus();
             InputMethodManager imm = getSystemService(InputMethodManager.class);
@@ -1871,9 +1876,10 @@ public class HomeActivity extends Activity {
         imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
         search.clearFocus();
         home.animate().cancel();
+        home.setAlpha(1f);
+        home.setScaleX(1f);
+        home.setScaleY(1f);
         home.setVisibility(View.VISIBLE);
-        home.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
-                .setInterpolator(EASE).withLayer().withEndAction(null).start();
         sheet.animate().cancel();
         sheet.animate().translationY(sheet.getHeight()).setDuration(220).setInterpolator(LEAVE).withLayer()
                 .withEndAction(() -> { if (!drawerOpen) drawer.setVisibility(View.INVISIBLE); }).start();

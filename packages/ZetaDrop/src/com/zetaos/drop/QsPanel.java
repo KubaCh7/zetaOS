@@ -93,6 +93,12 @@ final class QsPanel {
 
     /** Lets go of what the panel registered, when the drop service ends. */
     void destroy() {
+        showing = false;
+        if (closerOn) {
+            closerOn = false;
+            try { c.unregisterReceiver(closer); } catch (IllegalArgumentException ignored) { }
+        }
+        removeWindow();
         try {
             if (torch != null) c.getSystemService(CameraManager.class).unregisterTorchCallback(torch);
         } catch (RuntimeException ignored) { }
@@ -118,12 +124,47 @@ final class QsPanel {
 
     // ----------------------------------------------------------------- show
 
+    /** The panel's window stays after the first opening: building it again each time cost frames. */
+    private WindowManager.LayoutParams lp;
+    private boolean added, blurOn;
+    private int builtAccent;
+    private android.animation.ValueAnimator scrimOut;
+    private static final int HIDDEN_FLAGS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+
     void show() {
         if (showing) return;
         showing = true;
         Ui.Accent.load(Prefs.get(c));
+        if (added && builtAccent == Ui.Accent.stamp && !forceRebuild) {
+            reopen();
+        } else if (!create()) {
+            return;
+        }
+        enter();
+    }
+
+    /** Built again on the next opening (the system blur was switched, the accent changed). */
+    private boolean forceRebuild;
+    void rebuildNextTime() { forceRebuild = true; }
+
+    /** Shows the window that is already there: visible, touchable, blurred again. */
+    private void reopen() {
+        if (scrimOut != null) { scrimOut.cancel(); scrimOut = null; }
+        root.setVisibility(View.VISIBLE);
+        if ((lp.flags & HIDDEN_FLAGS) != 0) {
+            lp.flags &= ~HIDDEN_FLAGS;
+            try { wm.updateViewLayout(root, lp); } catch (RuntimeException ignored) { }
+        }
+        if (blurOn) Glass.blurBehind(root, 70);
+    }
+
+    private boolean create() {
+        removeWindow();
+        forceRebuild = false;
+        builtAccent = Ui.Accent.stamp;
         build();
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+        lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, TYPE,
                 // Focusable while open, so Back closes it.
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -137,10 +178,24 @@ final class QsPanel {
         DropService.trusted(lp);
         try {
             wm.addView(root, lp);
+            added = true;
         } catch (RuntimeException e) {
             showing = false;
-            return;
+            return false;
         }
+        return true;
+    }
+
+    private void removeWindow() {
+        if (scrimOut != null) { scrimOut.cancel(); scrimOut = null; }
+        if (added && root != null) {
+            try { wm.removeView(root); } catch (RuntimeException ignored) { }
+        }
+        added = false;
+    }
+
+    /** The opening animation and what an open panel needs (Back, Home and screen off close it). */
+    private void enter() {
         android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         c.registerReceiver(closer, f);
@@ -208,9 +263,14 @@ final class QsPanel {
             scrimIn.cancel();
             scrimIn = null;
         }
-        // Each window removes itself, so opening again at once cannot leave the old one behind.
-        fadeScrim(r, from, 0, 180, 60, () -> {
-            try { wm.removeView(r); } catch (RuntimeException ignored) { }
+        // The window stays, hidden and not touchable, ready for the next opening. A hidden
+        // window has no surface, so it costs nothing and blurs nothing.
+        scrimOut = fadeScrim(r, from, 0, 180, 60, () -> {
+            scrimOut = null;
+            if (showing || r != root) return;
+            r.setVisibility(View.GONE);
+            lp.flags |= HIDDEN_FLAGS;
+            try { wm.updateViewLayout(r, lp); } catch (RuntimeException ignored) { }
         });
     }
 
@@ -253,7 +313,7 @@ final class QsPanel {
             }
         };
         root.setBackgroundColor(0x73000000);
-        boolean blur = Glass.blurBehind(root, 70);
+        boolean blur = blurOn = Glass.blurBehind(root, 70);
         root.setOnClickListener(v -> hide());
 
         LinearLayout col = new LinearLayout(c);

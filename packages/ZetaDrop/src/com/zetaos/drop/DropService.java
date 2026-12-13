@@ -773,7 +773,7 @@ public class DropService extends Service
                 else if ("qs".equals(args[0]) && "close".equals(args[1]) && qs != null) qs.hide();
                 else if ("blur".equals(args[0])) {
                     // the tests measure the panel with and without the system blur
-                    if (qs != null) qs.hide();
+                    if (qs != null) { qs.hide(); qs.rebuildNextTime(); }
                     Glass.sfBlurOverride = "off".equals(args[1]) ? Boolean.FALSE : null;
                 }
             } catch (RuntimeException e) {

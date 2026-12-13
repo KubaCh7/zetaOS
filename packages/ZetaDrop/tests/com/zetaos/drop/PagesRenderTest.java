@@ -161,9 +161,12 @@ public class PagesRenderTest {
         }
     }
 
-    /** The panel as the phone shows it: opened, closed, and opened again while still closing. */
+    /**
+     * The panel as the phone shows it: opened, closed, opened again while still closing.
+     * One window, kept between openings and hidden (no surface, no touch) while closed.
+     */
     @Test
-    public void panelOpensClosesAndReopensWithoutLeavingAWindowBehind() {
+    public void panelKeepsOneWindowHiddenBetweenOpenings() {
         QsPanel qs = new QsPanel(app);
         qs.show();
         Shot.advance(900);
@@ -180,14 +183,21 @@ public class PagesRenderTest {
         qs.show(); // the finger was faster than the closing animation
         Shot.advance(900);
         assertTrue(qs.showing());
-        assertNull("the closing window removed itself", first.getParent());
-        assertNotNull(qs.root.getParent());
+        assertTrue("the same window is used again", qs.root == first);
+        assertEquals(View.VISIBLE, first.getVisibility());
 
-        View second = qs.root;
         qs.hide();
         Shot.advance(600);
         assertFalse(qs.showing());
-        assertNull(second.getParent());
+        assertNotNull("kept for the next opening", first.getParent());
+        assertEquals("hidden: no surface, nothing drawn", View.GONE, first.getVisibility());
+        qs.rebuildNextTime();
+        qs.show();
+        Shot.advance(900);
+        assertTrue("built again when asked", qs.root != first);
+        assertNull("and the old window is gone", first.getParent());
+        qs.destroy();
+        assertNull(qs.root.getParent());
     }
 
     @Test
