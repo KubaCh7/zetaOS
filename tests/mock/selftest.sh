@@ -42,7 +42,8 @@ scenario ok 0 "PASS|smoke|proces kropli dziala" "PASS|smoke|ZetaHome: na telefon
     "PASS|drop|powiadomienie pojawia sie w kropli" "PASS|drop|kafel Latarka przelacza latarke" "PASS|drop|Wstecz zamyka szybkie ustawienia" \
     "PASS|drop|wyglad CALL" "PASS|perf|ekran glowny, strony: zacinajace sie klatki" "PASS|perf|ekran glowny, szuflada: zacinajace sie klatki" \
     "PASS|perf|szybkie ustawienia: zacinajace sie klatki" "INFO|perf|szybkie ustawienia bez rozmycia systemowego: zacinajace sie klatki" \
-    "p90 9 ms" "rysowanie 11" "PASS|monkey|monkey: brak crashy"
+    "p90 9 ms" "rysowanie 11" "INFO|perf|ekran glowny, szuflada: etapy klatki|srednio z 2 klatek: UI 2.0 ms, synchronizacja 1.0, rysowanie 1.0, oddanie klatki 2.0 (czekanie na bufor: pobranie 0.5, zwrot 1.0), GPU konczy 5.0 ms po oddaniu" \
+    "INFO|perf|szybkie ustawienia: skladanie obrazu|warstwy skladane przez GPU: 0, sprzetowo: 2" "PASS|monkey|monkey: brak crashy"
 scenario noblur 0 "WARN|smoke|blur systemu wlaczony w buildzie" "INFO|perf|szybkie ustawienia|ten build nie ma rozmycia systemowego"
 scenario nodrop 1 "FAIL|smoke|proces kropli dziala" "FAIL|smoke|okno kropli jest na ekranie"
 scenario nolistener 1 "FAIL|smoke|nasluch powiadomien wlaczony" "FAIL|smoke|nasluch powiadomien podlaczony"
@@ -75,6 +76,7 @@ scenario qsnoback 1 "FAIL|drop|Wstecz zamyka szybkie ustawienia"
 scenario janky 1 "FAIL|perf|ekran glowny, strony: zacinajace sie klatki" "FAIL|perf|ekran glowny, szuflada: zacinajace sie klatki" "FAIL|perf|szybkie ustawienia: zacinajace sie klatki"
 scenario blurslow 1 "PASS|perf|ekran glowny, szuflada: zacinajace sie klatki" "FAIL|perf|szybkie ustawienia: zacinajace sie klatki|15% z 300 klatek" \
     "INFO|perf|szybkie ustawienia bez rozmycia systemowego: zacinajace sie klatki|2% z 300 klatek"
+scenario bufwait 0 "oddanie klatki 20.0 (czekanie na bufor: pobranie 18.0, zwrot 1.0)" "warstwy skladane przez GPU: 2, sprzetowo: 0"
 scenario slowunlock 0 "PASS|settings|telefon odblokowany" "PASS|settings|LanguageActivity jest na wierzchu"
 scenario monkeycrash 1 "FAIL|monkey|monkey: brak crashy" "FAIL|monkey|monkey: wszystkie zdarzenia wyslane"
 

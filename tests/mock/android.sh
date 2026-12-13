@@ -249,8 +249,33 @@ dumpsys)
         if [ "$3 $4" = "ac 1" ] && [ "$(get plugged yes)" = no ] && [ "$S" != nocharge ]; then event CHARGE; fi
         put plugged yes ;;
     "battery reset") put plugged yes ;;
+    "SurfaceFlinger "*|"SurfaceFlinger")
+        echo "Display 0 HWC layers:"
+        echo " com.android.systemui.ImageWallpaper#0"
+        if [ "$S" = bufwait ]; then
+            echo "  rel      0 |         2013 |     CLIENT |          0 |    0    0 1080 2220 |"
+            echo " com.zetaos.home/com.zetaos.home.HomeActivity#0"
+            echo "  rel      0 |            1 |     CLIENT |          0 |    0    0 1080 2220 |"
+        else
+            echo "  rel      0 |         2013 |     DEVICE |          0 |    0    0 1080 2220 |"
+            echo " com.zetaos.home/com.zetaos.home.HomeActivity#0"
+            echo "  rel      0 |            1 |     DEVICE |          0 |    0    0 1080 2220 |"
+        fi ;;
     "gfxinfo "*)
         [ "$3" = reset ] && exit 0
+        if [ "$3" = framestats ]; then
+            # dwie klatki: aplikacja liczy 4 ms; w scenariuszu bufwait 20 ms czeka na bufor
+            echo "---PROFILEDATA---"
+            echo "Flags,IntendedVsync,Vsync,OldestInputEvent,NewestInputEvent,HandleInputStart,AnimationStart,PerformTraversalsStart,DrawStart,SyncQueued,SyncStart,IssueDrawCommandsStart,SwapBuffers,FrameCompleted,DequeueBufferDuration,QueueBufferDuration,GpuCompleted,"
+            if [ "$S" = bufwait ]; then SWAP=20000000; DQ=18000000; else SWAP=2000000; DQ=500000; fi
+            FN="$(get fsn 0)"; put fsn $(( FN + 1 ))   # kazdy odczyt widzi nowsze klatki
+            for T in $(( 900000000000 + FN * 1000000000 )) $(( 900016000000 + FN * 1000000000 )); do
+                echo "0,$T,$T,0,0,$T,$T,$T,$T,$(( T + 2000000 )),$(( T + 2000000 )),$(( T + 3000000 )),$(( T + 4000000 )),$(( T + 4000000 + SWAP )),$DQ,1000000,$(( T + 9000000 )),"
+            done
+            echo "1,1,1,0,0,1,1,1,1,1,1,1,1,1,1,1,1,"
+            echo "---PROFILEDATA---"
+            exit 0
+        fi
         echo "** Graphics info for pid 2222 [$2] **"
         echo "Total frames rendered: 300"
         SLOW=no

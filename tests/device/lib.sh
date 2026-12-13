@@ -109,3 +109,43 @@ gfx() {
     GD="p50 $(gnum '50th percentile') ms, p90 $(gnum '90th percentile') ms, p95 $(gnum '95th percentile') ms, p99 $(gnum '99th percentile') ms"
     GD="$GD; wolne: UI $(gnum 'Number Slow UI thread'), rysowanie $(gnum 'Number Slow issue draw commands'), bitmapy $(gnum 'Number Slow bitmap uploads'), vsync $(gnum 'Number Missed Vsync')"
 }
+
+# Etapy klatki z "gfxinfo framestats": gdzie klatka traci czas. Aplikacja liczy i rysuje
+# (UI, synchronizacja, rysowanie), potem oddaje klatke systemowi i czeka na wolny bufor.
+# Dlugie "oddanie klatki" przy krotkim rysowaniu znaczy, ze wolny jest system, nie aplikacja.
+# fmark <pakiet>: znacznik czasu najnowszej klatki, do pominiecia starszych w fstages.
+fmark() {
+    command -v awk > /dev/null 2>&1 || { echo 0; return; }
+    dumpsys gfxinfo "$1" framestats 2>/dev/null | tr -d '\r' \
+        | awk -F, '$1 == "0" && $2 + 0 > m { m = $2 + 0 } END { printf "%.0f\n", m + 0 }'
+}
+# fstages <pakiet> <znacznik> <plik>: ustawia FST (opis), surowe dane zostaja w $OUT/<plik>.
+fstages() {
+    dumpsys gfxinfo "$1" framestats 2>/dev/null | tr -d '\r' > "$OUT/$3"
+    if ! command -v awk > /dev/null 2>&1; then FST="brak awk na telefonie, surowe dane: $3"; return; fi
+    FST="$(awk -F, -v since="$2" '
+        $1 == "Flags" { for (i = 1; i <= NF; i++) c[$i] = i; next }
+        $1 == "0" && c["FrameCompleted"] && $(c["IntendedVsync"]) + 0 > since + 0 && $(c["FrameCompleted"]) + 0 > 0 {
+            n++
+            ui += $(c["SyncQueued"]) - $(c["IntendedVsync"])
+            sy += $(c["IssueDrawCommandsStart"]) - $(c["SyncQueued"])
+            dr += $(c["SwapBuffers"]) - $(c["IssueDrawCommandsStart"])
+            sw += $(c["FrameCompleted"]) - $(c["SwapBuffers"])
+            if (c["DequeueBufferDuration"]) dq += $(c["DequeueBufferDuration"])
+            if (c["QueueBufferDuration"]) qu += $(c["QueueBufferDuration"])
+            if (c["GpuCompleted"] && $(c["GpuCompleted"]) + 0 > 0) { g += $(c["GpuCompleted"]) - $(c["SwapBuffers"]); gn++ }
+        }
+        END {
+            if (!n) { print "brak klatek do policzenia"; exit }
+            printf "srednio z %d klatek: UI %.1f ms, synchronizacja %.1f, rysowanie %.1f, oddanie klatki %.1f", n, ui / n / 1e6, sy / n / 1e6, dr / n / 1e6, sw / n / 1e6
+            printf " (czekanie na bufor: pobranie %.1f, zwrot %.1f)", dq / n / 1e6, qu / n / 1e6
+            if (gn) printf ", GPU konczy %.1f ms po oddaniu", g / gn / 1e6
+            print ""
+        }' "$OUT/$3")"
+}
+# sfcomp <plik>: jak system sklada teraz obraz. Ustawia SFC: ile warstw sklada GPU, a ile
+# sprzet. Skladanie przez GPU zabiera aplikacji czas karty graficznej.
+sfcomp() {
+    dumpsys SurfaceFlinger 2>/dev/null | tr -d '\r' > "$OUT/$1"
+    SFC="warstwy skladane przez GPU: $(grep -c '| *CLIENT *|' "$OUT/$1"), sprzetowo: $(grep -c '| *DEVICE *|' "$OUT/$1")"
+}
