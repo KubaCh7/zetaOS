@@ -136,10 +136,9 @@ fstages() {
             if (c["GpuCompleted"] && $(c["GpuCompleted"]) + 0 > 0) { g += $(c["GpuCompleted"]) - $(c["SwapBuffers"]); gn++ }
         }
         END {
-            if (!n) { print "brak klatek do policzenia"; exit }
+            if (!n) { print "brak klatek do policzenia (okno panelu znika po zamknieciu razem ze swoimi danymi)"; exit }
             printf "srednio z %d klatek: UI %.1f ms, synchronizacja %.1f, rysowanie %.1f, oddanie klatki %.1f", n, ui / n / 1e6, sy / n / 1e6, dr / n / 1e6, sw / n / 1e6
             printf " (czekanie na bufor: pobranie %.1f, zwrot %.1f)", dq / n / 1e6, qu / n / 1e6
-            if (gn) printf ", GPU konczy %.1f ms po oddaniu", g / gn / 1e6
             print ""
         }' "$OUT/$3")"
 }

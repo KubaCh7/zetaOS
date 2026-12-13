@@ -52,6 +52,17 @@ final class DropIcon extends Drawable {
     /** Glass tiles on the home screen show the blurred wallpaper, like every glass panel. */
     private final Glass.Frost frost;
     private final Paint film = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /**
+     * The tile, glyph, sheen and rim drawn once into a bitmap. Drawing several antialiased
+     * paths with gradients for every icon on every frame cost the phone about 10 ms per frame
+     * while swiping pages; a bitmap is one texture. Only the frost (it shows the wallpaper
+     * under the icon's current place) is still drawn live.
+     */
+    private android.graphics.Bitmap cache;
+    private final Paint blit = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private boolean dirty = true;
+    /** Tests turn the cache off to compare it with drawing directly. */
+    static boolean noCache;
 
     private DropIcon(int tile, Drawable inner, boolean glyph, int top, int bottom) {
         fill.setColor(tile);
@@ -171,6 +182,7 @@ final class DropIcon extends Drawable {
 
     @Override
     protected void onBoundsChange(Rect b) {
+        dirty = true;
         r.set(b);
         shape = Ui.squircle(b.width());
         shape.offset(b.left, b.top);
@@ -208,6 +220,36 @@ final class DropIcon extends Drawable {
     @Override
     public void draw(Canvas c) {
         if (shape == null) return;
+        Rect b = getBounds();
+        if (noCache || b.width() <= 0 || b.height() <= 0 || b.width() > 1024) {
+            drawFrost(c);
+            drawTile(c);
+            return;
+        }
+        if (cache == null || cache.getWidth() != b.width() || cache.getHeight() != b.height()) {
+            cache = android.graphics.Bitmap.createBitmap(b.width(), b.height(), android.graphics.Bitmap.Config.ARGB_8888);
+            dirty = true;
+        }
+        if (dirty) {
+            cache.eraseColor(0);
+            Canvas cc = new Canvas(cache);
+            cc.translate(-b.left, -b.top);
+            drawTile(cc);
+            dirty = false;
+        }
+        drawFrost(c);
+        c.drawBitmap(cache, b.left, b.top, blit);
+    }
+
+    /** The wallpaper under the tile (Glass look on the home screen); drawn live, it moves. */
+    private void drawFrost(Canvas c) {
+        if (!full && frost != null && getCallback() instanceof android.view.View
+                && frost.draw(c, shape, (android.view.View) getCallback())) {
+            c.drawPath(shape, film);
+        }
+    }
+
+    private void drawTile(Canvas c) {
         if (full) {
             // Only an icon that fills the tile needs the squircle as a mask.
             c.save();
@@ -220,12 +262,7 @@ final class DropIcon extends Drawable {
             c.restore();
         } else {
             // A glyph or a shrunk icon stays inside the tile: no clip, no mask to build.
-            // Glass: frosted, so the wallpaper's lines do not run through the tile; a thin
-            // dark film keeps the white glyph readable on a bright wallpaper.
-            if (frost != null && getCallback() instanceof android.view.View
-                    && frost.draw(c, shape, (android.view.View) getCallback())) {
-                c.drawPath(shape, film);
-            }
+            // (Glass: the frost under it is drawn by drawFrost.)
             c.drawPath(shape, fill);
             if (inner != null) inner.draw(c);
             if (look == APPLE) {
@@ -241,8 +278,8 @@ final class DropIcon extends Drawable {
         }
     }
 
-    @Override public void setAlpha(int a) { fill.setAlpha(a); }
-    @Override public void setColorFilter(ColorFilter cf) { fill.setColorFilter(cf); }
+    @Override public void setAlpha(int a) { blit.setAlpha(a); fill.setAlpha(a); invalidateSelf(); }
+    @Override public void setColorFilter(ColorFilter cf) { blit.setColorFilter(cf); fill.setColorFilter(cf); invalidateSelf(); }
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     @Override public int getIntrinsicWidth() { return -1; }
     @Override public int getIntrinsicHeight() { return -1; }

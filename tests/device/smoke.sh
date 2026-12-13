@@ -68,5 +68,6 @@ case "$(settings get secure navigation_mode)" in
     0) info "nawigacja" "3 przyciski: zamykanie do ikony dziala tylko dla gestu w gore" ;;
     *) info "nawigacja" "tryb $(settings get secure navigation_mode)" ;;
 esac
+info "ROM" "$(getprop ro.lineage.version), zbudowany $(getprop ro.build.date)"
 info "ekran" "$(wm size 2>/dev/null | tr -d '\r' | head -1), $(wm density 2>/dev/null | tr -d '\r' | head -1)"
 info "biala lista uprawnien" "ro.control_privapp_permissions=$(getprop ro.control_privapp_permissions)"
