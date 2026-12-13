@@ -60,3 +60,65 @@ Try it without reflashing:
 adb install prebuilt/ZetaHome.apk
 adb shell cmd package set-home-activity com.zetaos.home/.HomeActivity
 ```
+
+## Aplikacje bez flasha
+
+Po `git pull` w Ubuntu (WSL), z telefonem pod USB:
+
+```bash
+./tools/install.sh
+```
+
+Instaluje `prebuilt/ZetaDrop.apk` i `prebuilt/ZetaHome.apk`, daje ekranowi głównemu dostęp do
+tapety (szkło) i włącza kropli nasłuch powiadomień. W PowerShell to samo robi `tools\install.ps1`.
+
+APK buduje się bez drzewa Androida:
+
+```bash
+tools/setup.sh        # raz: pobiera narzędzia do tools/.cache
+```
+
+```bash
+tools/build_apk.sh    # buduje oba APK do prebuilt/
+```
+
+Numery wersji: manifest ma parzysty `versionCode` (tak buduje się ROM), a APK z `build_apk.sh`
+ma numer o 1 niższy. Dzięki temu APK z adb wchodzi na starszy ROM, a nowy ROM po flashu
+zawsze wygrywa z kopią zainstalowaną przez adb. Przy każdej zmianie aplikacji podnieś numer
+w obu manifestach o 2.
+
+## Testy
+
+Bez telefonu (logika, render prawdziwych ekranów do PNG, autotest skryptów):
+
+```bash
+tests/jvm/setup.sh    # raz: około 330 MB do tests/.cache
+```
+
+```bash
+tests/check.sh
+```
+
+Rendery do obejrzenia: `tests/out/render/index.html`.
+
+Na telefonie (odblokowany, pod USB), z Ubuntu:
+
+```bash
+./tests/run_all.sh
+```
+
+Raport ze zrzutami ekranu: `tests/out/phone/report.html`. W PowerShell: `tests\run_all.ps1`.
+Sam smoke test po flashu: `./tests/smoke.sh`.
+
+Haki dla testów (stan jako linie `zeta.klucz=wartość`, bez treści powiadomień):
+
+- `adb shell dumpsys activity com.zetaos.home/.HomeActivity --zeta`
+- `adb shell dumpsys activity com.zetaos.drop/.DisplayActivity --zeta links`
+- `adb shell dumpsys activity service com.zetaos.drop/.DropService`
+- `adb shell am start -n com.zetaos.drop/.SystemSettingsActivity --es page display`
+- `adb shell am broadcast -n com.zetaos.home/.HomeControl -a com.zetaos.home.action.OPTIONS --es icons glass`
+
+## Ważne przy pełnym buildzie
+
+ZetaHome nie może być aplikacją uprzywilejowaną (`privileged: true`), dopóki repo nie ma białej
+listy uprawnień: Lineage ją wymusza i system nie wystartuje. Pilnuje tego `tests/static/check.py`.

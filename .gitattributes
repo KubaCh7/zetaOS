@@ -1,0 +1,4 @@
+# Skrypty ida na telefon i do sh: zawsze konce linii LF, takze po klonowaniu na Windows.
+*.sh text eol=lf
+*.py text eol=lf
+*.ps1 text eol=crlf
