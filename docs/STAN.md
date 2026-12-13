@@ -15,6 +15,7 @@ Repo w drzewie Androida użytkownika leży jako `~/zetaos/vendor/zetaos` (WSL2, 
   połączenia), panel szybkich ustawień z kropli, strony Ustawień zetaOS.
 - `overlay/`, `overlays/`: wygląd Androida (framework, SystemUI, Ustawienia, klawiatura,
   Trebuchet). Wymaga pełnego builda.
+- `packages/ZetaWalls`: aplikacja Tapety (siatka 7 tapet, podgląd, ustaw na głównym/blokady/oba).
 - `config/zetaos.mk`: konfiguracja ROM-u.
 
 ## Stan na telefonie (ostatni przebieg testów)
@@ -53,6 +54,19 @@ Repo w drzewie Androida użytkownika leży jako `~/zetaos/vendor/zetaos` (WSL2, 
   `cd ~/zetaos && source build/envsetup.sh && lunch lineage_jackpotlte-userdebug && mka bacon`,
   zip z `out/target/product/jackpotlte/` na `D:\zetaos.zip`, w PowerShell `adb reboot recovery`
   i `adb sideload D:\zetaos.zip` (na „Signature verification failed” Yes; 47% to normalny koniec).
+
+## Zrobione, jeszcze nie sprawdzone na telefonie
+
+- Etap 1: nowe ikony wektorowe, wyglądy Złote / Kolorowe / Szkło (menu ekranu głównego), te same
+  glify w kaflach panelu ZetaDrop. Wersja 126.
+- Etap 2: ZetaWalls (Tapety). Menu „Tapeta” i Ustawienia zetaOS otwierają ją.
+
+## Następne (czwartek po 7:01, po resecie limitu; teraz nie ruszać)
+
+- ETAP 3: panel zetaOS zamiast panelu Androida. Najpierw plan do zatwierdzenia: powiadomienia
+  z przesuwaniem i akcjami, karta muzyki, suwaki, wszystkie kafle, pociągnięcie z całej górnej
+  krawędzi, na końcu blokada panelu Androida z bezpiecznikiem (`docs/NOTATKI.md`, punkty 1 i 2).
+- ETAP 4: przytrzymanie paska na dole: łatka w Trebuchet (`patches/Trebuchet`), pełny build.
 
 ## Co dalej
 

@@ -61,6 +61,22 @@ adb install prebuilt/ZetaHome.apk
 adb shell cmd package set-home-activity com.zetaos.home/.HomeActivity
 ```
 
+## Ikony: trzy wyglądy
+
+Rysunki z `docs/mockups/ikony.html` (linia 1,75, zaokrąglone końce, półprzezroczyste wypełnienie).
+Wygląd wybierasz w menu ekranu głównego (przytrzymaj puste miejsce): **Złote** (domyślny,
+przezroczyste złoto na ciemnym kaflu), **Kolorowe** (biały glif na kolorowym kaflu z dwoma
+odcieniami) i **Szkło** (przezroczysty kafel bez koloru nad tapetą). Glify dostają tylko aplikacje
+systemu; aplikacje użytkownika zawsze zostają ze swoją ikoną. Te same rysunki są w kaflach panelu
+ZetaDrop.
+
+## Tapety (ZetaWalls)
+
+`packages/ZetaWalls`: siatka tapet zetaOS (złota z ROM-u i 6 narysowanych w kodzie, bez grafik),
+podgląd i ustawienie na ekranie głównym, blokady albo obu (`WallpaperManager`). Wejście: menu
+„Tapeta” na ekranie głównym i Ustawienia zetaOS (Wyświetlacz). Podpis platformy, bez
+`privileged`. Prosto do podglądu: `adb shell am start -n com.zetaos.walls/.WallsActivity --ei preview 3`.
+
 ## Ekran główny: dock, foldery, przenoszenie ikon
 
 - **Menu:** przytrzymaj ikonę albo puste miejsce. Otwiera się szklana karta.
@@ -79,7 +95,7 @@ Po `git pull` w Ubuntu (WSL), z telefonem pod USB:
 ./tools/install.sh
 ```
 
-Instaluje `prebuilt/ZetaDrop.apk` i `prebuilt/ZetaHome.apk`, daje ekranowi głównemu dostęp do
+Instaluje `prebuilt/ZetaDrop.apk`, `prebuilt/ZetaHome.apk` i `prebuilt/ZetaWalls.apk`, daje ekranowi głównemu dostęp do
 tapety (szkło) i włącza kropli nasłuch powiadomień. W PowerShell to samo robi `tools\install.ps1`.
 
 APK buduje się bez drzewa Androida:
@@ -89,7 +105,7 @@ tools/setup.sh        # raz: pobiera narzędzia do tools/.cache
 ```
 
 ```bash
-tools/build_apk.sh    # buduje oba APK do prebuilt/
+tools/build_apk.sh    # buduje wszystkie APK do prebuilt/
 ```
 
 Numery wersji: manifest ma parzysty `versionCode` (tak buduje się ROM), a APK z `build_apk.sh`

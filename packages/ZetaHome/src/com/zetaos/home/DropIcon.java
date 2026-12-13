@@ -100,10 +100,9 @@ final class DropIcon extends Drawable {
                 d.setTint(col[2]);
                 return new DropIcon(tile, d, true, col[0], col[1]);
             case GLASS: {
-                // frosted slab tinted with the app's color, white glyph
+                // clear frosted slab, no color: white glyph over the wallpaper
                 d.setTint(0xFFFFFFFF);
-                return new DropIcon(tile, d, true, (col[1] & 0x00FFFFFF) | 0x66000000,
-                        (col[1] & 0x00FFFFFF) | 0x26000000);
+                return new DropIcon(tile, d, true, 0x47FFFFFF, 0x1AFFFFFF);
             }
             default:
                 d.setTint(res == R.drawable.ic_drop ? col[2] : GOLD_GLYPH);

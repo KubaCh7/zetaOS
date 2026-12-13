@@ -6,7 +6,7 @@ ROOT="$(dirname "$D")"
 . "$D/lib.sh"
 need_phone || exit 1
 FAIL=0
-for N in ZetaDrop ZetaHome; do
+for N in ZetaDrop ZetaHome ZetaWalls; do
     OUT="$(adbq install -r "$(apath "$ROOT/prebuilt/$N.apk")")"
     case "$OUT" in
         *Success*) echo "$N: zainstalowano" ;;

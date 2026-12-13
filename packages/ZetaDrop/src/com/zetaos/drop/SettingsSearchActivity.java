@@ -158,7 +158,7 @@ public class SettingsSearchActivity extends ZetaPage {
         add("Wyświetlacz", "Display", "Ekran", "Screen", R.drawable.g_display, "ekran wygaszanie czcionka rozmiar obracanie", () -> startActivity(new Intent(this, DisplayActivity.class)));
         add("Tryb ciemny", "Dark theme", "Wyświetlacz", "Display", R.drawable.g_moon, "ciemny motyw dark", () -> startActivity(new Intent(this, DisplayActivity.class)));
         add("Tapeta", "Wallpaper", "Wygląd", "Look", R.drawable.g_display, "tapeta tlo wallpaper",
-                () -> open(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), L.t("Tapeta", "Wallpaper"))));
+                () -> open(wallpaperIntent()));
         add("Bateria", "Battery", "Zużycie energii", "Power use", R.drawable.g_battery, "bateria energia procent temperatura", () -> startActivity(new Intent(this, BatteryActivity.class)));
         add("Oszczędzanie baterii", "Battery saver", "Bateria", "Battery", R.drawable.g_low, "oszczedzanie tryb", () -> startActivity(new Intent(this, BatteryActivity.class)));
         act("Pamięć", "Storage", "Urządzenie", "Device", R.drawable.g_apps, "pamiec miejsce pliki storage", Settings.ACTION_INTERNAL_STORAGE_SETTINGS);

@@ -77,7 +77,7 @@ public class DisplayActivity extends ZetaPage {
 
         g = group();
         linkRow(g, R.drawable.g_palette, L.t("Tapeta", "Wallpaper"), null, null, false,
-                () -> open(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), L.t("Tapeta", "Wallpaper"))));
+                () -> open(wallpaperIntent()));
         linkRow(g, R.drawable.g_drop, L.t("Styl systemu", "System style"), L.t("Kropla, kolor akcentu", "Drop, accent color"),
                 null, true, () -> startActivity(new Intent(this, SettingsActivity.class)));
         linkRow(g, R.drawable.g_gear, L.t("Więcej ustawień wyświetlacza", "More display settings"), null, null, false,

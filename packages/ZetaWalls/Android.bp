@@ -1,0 +1,12 @@
+android_app {
+    name: "ZetaWalls",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    certificate: "platform",
+    platform_apis: true,
+    // Not privileged: setting a wallpaper needs only SET_WALLPAPER, a normal permission.
+    system_ext_specific: true,
+    optimize: {
+        enabled: false,
+    },
+}

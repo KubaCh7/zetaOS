@@ -466,5 +466,12 @@ abstract class ZetaPage extends Activity {
 
     void open(String action) { open(new Intent(action)); }
 
+    /** zetaOS Tapety when it is installed, Android's own picker when it is not. */
+    Intent wallpaperIntent() {
+        Intent walls = new Intent().setClassName("com.zetaos.walls", "com.zetaos.walls.WallsActivity");
+        if (getPackageManager().resolveActivity(walls, 0) != null) return walls;
+        return Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), L.t("Tapeta", "Wallpaper"));
+    }
+
 
 }

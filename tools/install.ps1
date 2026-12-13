@@ -7,7 +7,7 @@ if ($state -ne "device") {
     exit 1
 }
 $fail = 0
-foreach ($n in @("ZetaDrop", "ZetaHome")) {
+foreach ($n in @("ZetaDrop", "ZetaHome", "ZetaWalls")) {
     $apk = Join-Path $root ("prebuilt\" + $n + ".apk")
     $out = (& adb install -r $apk 2>&1 | Out-String)
     if ($out -match "Success") { Write-Host ($n + ": zainstalowano") }

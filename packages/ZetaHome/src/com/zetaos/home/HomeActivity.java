@@ -566,8 +566,7 @@ public class HomeActivity extends Activity {
         e.add(new GlassMenu.Entry(L.t("Edytuj ekran główny", "Edit home screen"), this::startEditing));
         e.add(new GlassMenu.Entry(layout.dockOn ? L.t("Wyłącz dock", "Turn the dock off") : L.t("Włącz dock", "Turn the dock on"),
                 () -> setDock(!layout.dockOn)));
-        e.add(new GlassMenu.Entry(L.t("Tapeta", "Wallpaper"), () -> start(Intent.createChooser(
-                new Intent(Intent.ACTION_SET_WALLPAPER), L.t("Tapeta", "Wallpaper")))));
+        e.add(new GlassMenu.Entry(L.t("Tapeta", "Wallpaper"), () -> start(wallpaperIntent())));
         e.add(new GlassMenu.Entry(L.t("Ustawienia kropli", "Drop settings"),
                 () -> start(new Intent().setClassName("com.zetaos.drop", "com.zetaos.drop.SettingsActivity"))));
         float d = Ui.uf(4);
@@ -660,6 +659,13 @@ public class HomeActivity extends Activity {
         showMenu(restRect(iconOf(cell)), e);
         holdForDrag(cell);
         return true;
+    }
+
+    /** zetaOS Tapety when it is installed, Android's own picker when it is not. */
+    private Intent wallpaperIntent() {
+        Intent walls = new Intent().setClassName("com.zetaos.walls", "com.zetaos.walls.WallsActivity");
+        if (getPackageManager().resolveActivity(walls, 0) != null) return walls;
+        return Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), L.t("Tapeta", "Wallpaper"));
     }
 
     private void setIconStyle(String look) {

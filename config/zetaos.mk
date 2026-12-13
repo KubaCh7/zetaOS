@@ -29,7 +29,8 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     ZetaDrop \
     ZetaGoldAccent \
-    ZetaHome
+    ZetaHome \
+    ZetaWalls
 
 # Calendar access for the home screen, granted on first boot
 PRODUCT_COPY_FILES += \

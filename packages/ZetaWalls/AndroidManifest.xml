@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.zetaos.walls"
+    android:versionCode="126"
+    android:versionName="1.0">
+
+    <!-- Normal permission: granted on install, no privileges needed. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_walls"
+        android:allowBackup="false">
+
+        <activity
+            android:name=".WallsActivity"
+            android:label="@string/app_name"
+            android:theme="@style/WallsTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

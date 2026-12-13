@@ -59,14 +59,14 @@ for app in sorted(os.listdir(os.path.join(ROOT, 'packages'))):
 
 # 3. Numery wersji
 codes = {}
-for app in ('ZetaHome', 'ZetaDrop'):
+for app in ('ZetaHome', 'ZetaDrop', 'ZetaWalls'):
     m = re.search(r'android:versionCode="(\d+)"', read('packages/%s/AndroidManifest.xml' % app))
     codes[app] = int(m.group(1)) if m else -1
     check('%s: versionCode w manifescie jest parzysty (%d)' % (app, codes[app]), codes[app] > 0 and codes[app] % 2 == 0)
-check('obie aplikacje maja ten sam versionCode', codes['ZetaHome'] == codes['ZetaDrop'])
+check('wszystkie aplikacje maja ten sam versionCode', codes['ZetaHome'] == codes['ZetaDrop'] == codes['ZetaWalls'])
 aapt2 = os.path.join(ROOT, 'tools', '.cache', 'bt30', 'aapt2')
 if os.path.exists(aapt2):
-    for app in ('ZetaHome', 'ZetaDrop'):
+    for app in ('ZetaHome', 'ZetaDrop', 'ZetaWalls'):
         out = subprocess.run([aapt2, 'dump', 'badging', os.path.join(ROOT, 'prebuilt', app + '.apk')],
                              capture_output=True, text=True).stdout
         m = re.search(r"versionCode='(\d+)'", out)
@@ -84,7 +84,7 @@ def git_head(rel):
     r = subprocess.run(['git', '-C', ROOT, 'show', 'HEAD:' + rel], capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else None
 
-for app in ('ZetaHome', 'ZetaDrop'):
+for app in ('ZetaHome', 'ZetaDrop', 'ZetaWalls'):
     want = srchash(os.path.join(ROOT, 'packages', app))
     rel = 'packages/%s/assets/%s' % (app, SRC_NAME)
     have = read(rel).strip() if os.path.exists(os.path.join(ROOT, rel)) else ''
