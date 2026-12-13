@@ -125,13 +125,23 @@ am)
         esac
         echo "Status: ok" ;;
     broadcast)
-        V=
-        while [ $# -gt 0 ]; do [ "$1" = icons ] && V="$2"; shift; done
+        V=; DK=
+        while [ $# -gt 0 ]; do
+            [ "$1" = icons ] && V="$2"
+            [ "$1" = dock ] && DK="$2"
+            shift
+        done
+        if [ -n "$DK" ]; then
+            [ "$S" = nodock ] || put dock "$DK"
+            if [ "$DK" = true ]; then D1=1; else D1=0; fi
+            echo "Broadcast completed: result=-1, data=\"icons=$(get icons drop);dock=$D1\""
+            exit 0
+        fi
         case "$V" in
             drop|apple|glass|dark)
                 [ "$S" = badstyle ] || put icons "$V"
-                echo "Broadcast completed: result=-1, data=\"icons=$V\"" ;;
-            *) echo "Broadcast completed: result=0, data=\"icons=$(get icons drop)\"" ;;
+                echo "Broadcast completed: result=-1, data=\"icons=$V;dock=0\"" ;;
+            *) echo "Broadcast completed: result=0, data=\"icons=$(get icons drop);dock=0\"" ;;
         esac ;;
     esac ;;
 dumpsys)
@@ -154,6 +164,8 @@ dumpsys)
         echo "    zeta.drawer.query=$(get query "")"
         echo "    zeta.page=$(get page 0)"
         echo "    zeta.pages=$(get pages 2)"
+        echo "    zeta.dock.on=$(get dock false)"
+        if [ "$(get dock false)" = true ]; then echo "    zeta.dock.items=4"; else echo "    zeta.dock.items=0"; fi
         echo "    zeta.card.rect=2,20,14,60" ;;
     "activity service")
         if [ "$S" = nodrop ]; then echo "No services match: com.zetaos.drop/.DropService"; exit 0; fi

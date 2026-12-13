@@ -11,13 +11,20 @@ import java.util.Locale;
 final class Locales {
     private Locales() {}
 
-    /** The list to hand to the system: the wanted language first, then the others as they were. */
+    /**
+     * The list to hand to the system. If the wanted language is in the list already, in
+     * whatever regional form the user chose (English, United Kingdom), that entry moves to
+     * the front and nothing else changes. Otherwise {@code want} is put first.
+     */
     static List<Locale> order(Locale want, List<Locale> current) {
-        List<Locale> out = new ArrayList<>();
-        out.add(want);
-        for (Locale l : current) {
-            if (!l.getLanguage().equals(want.getLanguage())) out.add(l);
+        List<Locale> out = new ArrayList<>(current);
+        for (int i = 0; i < out.size(); i++) {
+            if (out.get(i).getLanguage().equals(want.getLanguage())) {
+                out.add(0, out.remove(i));
+                return out;
+            }
         }
+        out.add(0, want);
         return out;
     }
 

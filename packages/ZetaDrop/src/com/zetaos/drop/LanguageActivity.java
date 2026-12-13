@@ -25,6 +25,7 @@ public class LanguageActivity extends ZetaPage {
         int sel = "pl".equals(lang) ? 0 : "en".equals(lang) ? 1 : -1;
         segRow(g, L.t("Szybki wybór", "Quick switch"), new String[] {"Polski", "English"}, sel, i -> {
             final String tag = i == 0 ? "pl-PL" : "en-US";
+            if (Locale.getDefault().getLanguage().equals(i == 0 ? "pl" : "en")) return; // already this language
             // A moment later, so the tap is seen before every screen is rebuilt.
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 if (!Locales.set(getApplicationContext(), tag)) open(Settings.ACTION_LOCALE_SETTINGS);

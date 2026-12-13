@@ -43,11 +43,15 @@ for N in ZetaHome ZetaDrop; do
     esac
     [ -n "$CLS" ] || continue
     echo "== $N: $(echo "$CLS" | wc -l) klas testow ($MODE)"
+    # The exit status must be java's own: in a pipe it would be grep's, and a failed
+    # test would pass unnoticed.
     # shellcheck disable=SC2086
     java -Drobolectric.offline=true -Drobolectric.dependency.dir="$C/android-all" \
         -Dzt.out="$OUT/$N" -Dzt.root="$ROOT" \
         -cp "$LIBS$APP/classes:$TC:$T/p30/android.jar" org.junit.runner.JUnitCore $CLS \
-        2>&1 | grep -v -E '^WARNING: (A terminally|sun.misc|Please consider|java.lang.System|Use --enable|A restricted|Restricted)' || STATUS=1
+        > "$C/junit-$N.log" 2>&1 || STATUS=1
+    grep -v -E '^WARNING: (A terminally|sun.misc|Please consider|java.lang.System|Use --enable|A restricted|Restricted)' "$C/junit-$N.log" || true
+    grep -q '^OK (' "$C/junit-$N.log" || STATUS=1
 done
 
 # Galeria renderow do obejrzenia w przegladarce.

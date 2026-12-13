@@ -21,9 +21,16 @@ public class LocalesTest {
     }
 
     @Test
-    public void sameLanguageIsNotListedTwice() {
-        assertEquals(l("en-US", "pl-PL"), Locales.order(Locale.forLanguageTag("en-US"), l("pl-PL", "en-GB")));
+    public void aRegionalVariantTheUserChoseIsKept() {
+        // English (United Kingdom) is in the list: it moves to the front, it is not replaced by en-US
+        assertEquals(l("en-GB", "pl-PL"), Locales.order(Locale.forLanguageTag("en-US"), l("pl-PL", "en-GB")));
+        assertEquals(l("en-GB", "pl-PL", "de-DE"), Locales.order(Locale.forLanguageTag("en-US"), l("pl-PL", "en-GB", "de-DE")));
+    }
+
+    @Test
+    public void nothingChangesWhenTheLanguageIsAlreadyFirst() {
         assertEquals(l("pl-PL"), Locales.order(Locale.forLanguageTag("pl-PL"), l("pl-PL")));
+        assertEquals(l("pl-PL", "en-US"), Locales.order(Locale.forLanguageTag("pl-PL"), l("pl-PL", "en-US")));
         assertEquals(l("pl-PL"), Locales.order(Locale.forLanguageTag("pl-PL"), Collections.<Locale>emptyList()));
     }
 }

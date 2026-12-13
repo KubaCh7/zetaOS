@@ -13,6 +13,7 @@ import android.content.SharedPreferences;
  *
  *   adb shell am broadcast -n com.zetaos.home/.HomeControl \
  *       -a com.zetaos.home.action.OPTIONS --es icons glass
+ *   ... --ez dock true          (the result data reads like icons=glass;dock=1)
  */
 public class HomeControl extends BroadcastReceiver {
     static final String ACTION = "com.zetaos.home.action.OPTIONS";
@@ -24,6 +25,19 @@ public class HomeControl extends BroadcastReceiver {
             case "drop": case "apple": case "glass": case "dark": return v;
             default: return null;
         }
+    }
+
+    /** true/false from a boolean or from the texts 1, 0, true, false; null for anything else. */
+    static Boolean bool(Object v) {
+        if (v instanceof Boolean) return (Boolean) v;
+        if (v instanceof String) {
+            switch ((String) v) {
+                case "1": case "true": return true;
+                case "0": case "false": return false;
+                default: return null;
+            }
+        }
+        return null;
     }
 
     @Override
@@ -40,6 +54,16 @@ public class HomeControl extends BroadcastReceiver {
                     changed = true;
                 }
             }
+            if (ok && i.hasExtra("dock")) {
+                Boolean on = bool(i.getExtras().get("dock"));
+                if (on == null) ok = false;
+                else if (on != p.getBoolean("dock_on", false)) {
+                    HomeActivity a = HomeActivity.current();
+                    // The running home screen moves the icons itself; otherwise the next start does.
+                    if (a != null) a.setDock(on);
+                    else p.edit().putBoolean("dock_on", on).commit();
+                }
+            }
         } catch (RuntimeException e) {
             ok = false;
         }
@@ -48,8 +72,10 @@ public class HomeControl extends BroadcastReceiver {
             if (a != null) a.optionsChanged();
         }
         if (isOrderedBroadcast()) {
+            HomeActivity a = HomeActivity.current();
+            boolean dock = a != null && a.layout != null ? a.layout.dockOn : p.getBoolean("dock_on", false);
             setResultCode(ok ? Activity.RESULT_OK : Activity.RESULT_CANCELED);
-            setResultData("icons=" + p.getString("icons", "drop"));
+            setResultData("icons=" + p.getString("icons", "drop") + ";dock=" + (dock ? 1 : 0));
         }
     }
 }

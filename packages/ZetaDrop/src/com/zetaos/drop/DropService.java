@@ -219,7 +219,16 @@ public class DropService extends Service
             else if (what == 1) s.onUnlock();
             else if (what == 3) s.onVolumeChanged(i);
             else if (what == 4) Glass.warm(c, true, null);
-            else s.render(); // screen on/off: the closed padlock while locked
+            else {
+                // Screen off: whatever card is up ends now. Its timer does not run while the
+                // phone sleeps, and it must not be there again when the screen comes back on.
+                if (Intent.ACTION_SCREEN_OFF.equals(i.getAction()) && s.event != null) {
+                    s.handler.removeCallbacks(s.endEvent);
+                    s.event = null;
+                    s.eventAction = null;
+                }
+                s.render(); // screen on/off: the closed padlock while locked
+            }
         }
     }
 
@@ -290,9 +299,10 @@ public class DropService extends Service
         String key = now == null ? "" : now.getPackageName() + "/" + text(now, MediaMetadata.METADATA_KEY_TITLE);
         boolean newTrack = now != null && !key.equals(musicKey);
         musicKey = key;
-        if (newTrack && Prefs.act(prefs, Prefs.ACT_MUSIC)) {
+        if (newTrack && Prefs.act(prefs, Prefs.ACT_MUSIC) && lockRule(Notification.VISIBILITY_PUBLIC, -1000) != 2) {
             final MediaController c = now;
             showEvent(musicCard(now), 4500, () -> open(c.getSessionActivity()));
+            eventPrivate = true;
         } else {
             render();
         }
@@ -397,16 +407,15 @@ public class DropService extends Service
             if (r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT) return;
             if (!r.matchesInterruptionFilter() || r.isSuspended()) return;
         }
-        // On the lock screen the drop follows the user's lock screen privacy settings.
-        boolean redact = false;
-        android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
-        if (km != null && km.isKeyguardLocked()) {
-            android.content.ContentResolver cr = getContentResolver();
-            boolean show = android.provider.Settings.Secure.getInt(cr, "lock_screen_show_notifications", 1) != 0;
-            boolean all = android.provider.Settings.Secure.getInt(cr, "lock_screen_allow_private_notifications", 1) != 0;
-            if (!show || n.visibility == Notification.VISIBILITY_SECRET) return;
-            redact = km.isKeyguardSecure() && !all && n.visibility != Notification.VISIBILITY_PUBLIC;
-        }
+        // On the lock screen the drop follows the user's lock screen privacy settings,
+        // including the choice made for this app's notification channel.
+        int override = -1000;
+        try {
+            override = (Integer) r.getClass().getMethod("getVisibilityOverride").invoke(r);
+        } catch (ReflectiveOperationException | RuntimeException ignored) { }
+        int rule = lockRule(n.visibility, override);
+        if (rule == 2) return;
+        boolean redact = rule == 1;
 
         DropView.State s = new DropView.State();
         s.kind = DropView.Kind.NOTIFICATION;
@@ -416,6 +425,7 @@ public class DropService extends Service
         s.icon = appIcon(sbn.getPackageName());
         final PendingIntent open = n.contentIntent;
         showEvent(s, 4200, () -> open(open));
+        eventPrivate = !redact;
     }
 
     void onNotificationRemoved(StatusBarNotification sbn) {
@@ -463,6 +473,7 @@ public class DropService extends Service
     /** The volume moved without our keys: show the level, unless our own sliders did it. */
     private void onVolumeChanged(Intent i) {
         if (!volumeInDrop()) return;
+        if (!getSystemService(android.os.PowerManager.class).isInteractive()) return; // screen off: nobody is looking
         if (SystemClock.uptimeMillis() - VolumeKeys.lastKeyAt < 400) return; // already shown for the key
         if (ZetaPage.visible > 0 || (qs != null && qs.showing())) return;
         int stream = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
@@ -472,15 +483,16 @@ public class DropService extends Service
         if (stream != android.media.AudioManager.STREAM_MUSIC && stream != android.media.AudioManager.STREAM_RING
                 && stream != android.media.AudioManager.STREAM_VOICE_CALL) return;
         android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
-        showVolume(value / (float) Math.max(1, am.getStreamMaxVolume(stream)), false);
+        showVolume(value / (float) Math.max(1, am.getStreamMaxVolume(stream)), false, false);
     }
 
-    void showVolume(float level, boolean vibrate) {
+    /** haptic: a tick for the user's own key press, none when something else moved the volume. */
+    void showVolume(float level, boolean vibrate, boolean haptic) {
         DropView.State s = new DropView.State();
         s.kind = DropView.Kind.VOLUME;
         s.level = level;
         s.title = vibrate ? "vibrate" : "";
-        if (prefs.getBoolean(Prefs.HAPTIC, true) && view != null) {
+        if (haptic && prefs.getBoolean(Prefs.HAPTIC, true) && view != null) {
             view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK,
                     android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         }
@@ -635,7 +647,28 @@ public class DropService extends Service
         showEvent(s, kind == DropView.Kind.UNLOCK ? 1400 : 4500, null);
     }
 
+    /**
+     * What the lock screen settings allow right now: 0 everything, 1 only that there is
+     * something (no names, no text), 2 nothing. 0 while the phone is unlocked.
+     * override: the lock screen choice of the notification's own channel, or -1000 for none.
+     */
+    private int lockRule(int visibility, int override) {
+        android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+        if (km == null || !km.isKeyguardLocked()) return 0;
+        android.content.ContentResolver cr = getContentResolver();
+        boolean show = android.provider.Settings.Secure.getInt(cr, "lock_screen_show_notifications", 1) != 0;
+        boolean all = android.provider.Settings.Secure.getInt(cr, "lock_screen_allow_private_notifications", 1) != 0;
+        if (!show || visibility == Notification.VISIBILITY_SECRET || override == Notification.VISIBILITY_SECRET) return 2;
+        if (!km.isKeyguardSecure()) return 0;
+        if (override == Notification.VISIBILITY_PRIVATE) return 1;
+        return !all && visibility != Notification.VISIBILITY_PUBLIC ? 1 : 0;
+    }
+
+    /** True while the card on screen shows names or text that the lock screen may have to hide. */
+    private boolean eventPrivate;
+
     private void showEvent(DropView.State s, long ms, Runnable onTap) {
+        eventPrivate = false;
         shownEvents.addFirst(s.kind + "@" + SystemClock.uptimeMillis());
         while (shownEvents.size() > 16) shownEvents.removeLast();
         event = s;
@@ -662,6 +695,13 @@ public class DropService extends Service
             s.title = who == null ? L.t("Połączenie", "Call") : who.toString();
             s.subtitle = L.t("dzwoni · komórka", "calling · mobile");
             s.initials = initials(s.title);
+        } else if (event != null && eventPrivate && lockRule(Notification.VISIBILITY_PRIVATE, -1000) != 0) {
+            // The phone locked while a card with names or text was up: it goes.
+            handler.removeCallbacks(endEvent);
+            event = null;
+            eventAction = null;
+            render();
+            return;
         } else if (event != null) {
             s = event.copy();
             if (s.kind == DropView.Kind.MUSIC_CARD && playing != null) fillProgress(s, playing);

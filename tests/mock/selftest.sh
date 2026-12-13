@@ -36,6 +36,7 @@ echo "== autotest skryptow testowych ($SH)"
 scenario ok 0 "PASS|smoke|proces kropli dziala" "PASS|settings|LanguageActivity jest na wierzchu" "PASS|settings|strony nie zglosily bledow" \
     "PASS|home|pod szuflada nie widac karty z ekranu glownego" "PASS|home|Enter otwiera pierwsze trafienie (Ustawienia)" \
     "PASS|home|styl ikon glass: ekran przebudowany" "PASS|home|nieznany styl ikon jest odrzucany" "PASS|home|Home wraca na pierwsza strone" \
+    "PASS|home|dock wlaczony" "PASS|home|dock wraca do stanu sprzed testu" \
     "PASS|drop|zmiana glosnosci pokazuje poziom w kropli" "PASS|drop|podlaczenie ladowarki pokazuje krople ladowania" \
     "PASS|drop|powiadomienie pojawia sie w kropli" "PASS|drop|kafel Latarka przelacza latarke" "PASS|drop|Wstecz zamyka szybkie ustawienia" \
     "PASS|drop|wyglad CALL" "PASS|perf|ekran glowny: zacinajace sie klatki" "PASS|monkey|monkey: brak crashy"
@@ -54,6 +55,7 @@ scenario ghost 1 "FAIL|home|pod szuflada nie widac karty z ekranu glownego"
 scenario nodrawer 1 "FAIL|home|machniecie w gore otwiera szuflade"
 scenario nosearch 1 "FAIL|home|pisanie trafia do pola szukania"
 scenario badstyle 1 "FAIL|home|styl ikon apple: ekran przebudowany"
+scenario nodock 1 "FAIL|home|dock wlaczony"
 scenario novolume 1 "FAIL|drop|zmiana glosnosci pokazuje poziom w kropli"
 scenario nocharge 1 "FAIL|drop|podlaczenie ladowarki pokazuje krople ladowania"
 scenario nonotif 1 "FAIL|drop|powiadomienie pojawia sie w kropli"

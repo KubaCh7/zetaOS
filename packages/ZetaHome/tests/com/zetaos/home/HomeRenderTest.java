@@ -240,6 +240,9 @@ public class HomeRenderTest {
         assertEquals(0, a.pager.page());
 
         // An app pinned on the second page: the home screen jumps there, no animation.
+        // The icons were just rebuilt and not laid out yet, as after an app update that
+        // arrived while the home screen was in the background.
+        a.rebuildPages();
         r = new Reply();
         a.onNewIntent(contract(CALC, r));
         Shot.settle();
@@ -325,6 +328,86 @@ public class HomeRenderTest {
         a.onNewIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
         Shot.advance(400);
         assertNull(a.menu);
+    }
+
+    @Test
+    public void dockFoldersAndDragging() {
+        String contacts = "com.android.contacts/com.android.contacts.Main";
+        prefs("pages", "[[\"" + CALC + "\",\"" + NOTES + "\",\"" + contacts + "\"]]");
+        HomeActivity a = start();
+
+        // The dock takes the first row of the first page; nothing is lost.
+        a.setDock(true);
+        Shot.settle();
+        Shot.settle();
+        assertEquals(View.VISIBLE, a.dockBar.getVisibility());
+        assertEquals(4, a.dockBar.getChildCount());
+        assertEquals(4, a.layout.first.size());
+        Bitmap dock = Shot.render(a, wall);
+        Shot.save(dock, "dock");
+        int[] d = onScreen(a.dockBar);
+        assertTrue("dock is above the search pill", d[1] + a.dockBar.getHeight() <= onScreen(a.homePill)[1]);
+        assertTrue("dock is below the pages", d[1] >= onScreen(a.pager)[1] + a.pager.getHeight());
+
+        // Calculator dropped onto Notes: a folder where Notes was.
+        a.pager.goTo(1, false);
+        Shot.settle();
+        View notes = cell(a, "Notatki");
+        int[] l = onScreen(notes);
+        assertTrue(a.dropAt(1, 0, l[0] + notes.getWidth() / 2f, l[1] + notes.getHeight() / 2f));
+        a.rebuildPages();
+        Shot.settle();
+        assertTrue(a.layout.pages.get(0).get(0).isFolder());
+        assertEquals(2, a.layout.pages.get(0).get(0).items.size());
+        Shot.save(Shot.render(a, wall), "folder_tile");
+
+        // The folder opens as a card and Back closes it.
+        a.openFolder(1, 0);
+        Shot.advance(400);
+        assertTrue(a.folderOpen());
+        Shot.save(Shot.render(a, wall), "folder_open");
+        a.onBackPressed();
+        Shot.advance(400);
+        Shot.settle();
+        assertFalse(a.folderOpen());
+
+        // Contacts dragged to the left of the folder: it becomes the first icon.
+        View folder = cell(a, "Folder");
+        int[] f = onScreen(folder);
+        assertTrue(a.dropAt(1, 1, f[0] - 20, f[1] + folder.getHeight() / 2f));
+        a.rebuildPages();
+        Shot.settle();
+        assertEquals(contacts, a.layout.pages.get(0).get(0).key);
+        assertTrue(a.layout.pages.get(0).get(1).isFolder());
+
+        // An app inside a folder lands on the folder's tile when it is closed with the gesture.
+        Reply r = new Reply();
+        a.onNewIntent(contract(CALC, r));
+        Shot.settle();
+        assertTrue(r.got);
+        View tile = cell(a, "Folder");
+        int[] t = onScreen(tile);
+        assertEquals(t[0], r.rect.left, 1f);
+        assertEquals(t[1], r.rect.top, 1f);
+
+        // An icon dropped on the dock when it is full stays where it was.
+        int[] dk = onScreen(a.dockBar);
+        assertFalse(a.dropAt(1, 0, dk[0] + 40, dk[1] + a.dockBar.getHeight() / 2f));
+
+        // What was saved is what is on screen.
+        android.content.SharedPreferences p = app.getSharedPreferences("home", Context.MODE_PRIVATE);
+        HomeLayout saved = HomeLayout.load(p.getString("first", null), p.getString("pages", "[]"),
+                p.getString("dock", null), p.getBoolean("dock_on", false), new String[0]);
+        assertEquals(a.layout.pagesJson(), saved.pagesJson());
+        assertEquals(a.layout.dockJson(), saved.dockJson());
+
+        // Dock off: its icons are back at the front of the first page.
+        a.setDock(false);
+        Shot.settle();
+        Shot.settle();
+        assertEquals(View.GONE, a.dockBar.getVisibility());
+        assertEquals(8, a.layout.first.size());
+        assertEquals("slot:phone", a.layout.first.get(0).key);
     }
 
     @Test

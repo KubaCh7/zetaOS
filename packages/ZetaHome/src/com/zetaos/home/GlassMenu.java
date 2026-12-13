@@ -123,13 +123,17 @@ final class GlassMenu {
             r.addView(mark);
         }
         r.setOnClickListener(v -> {
+            if (!showing) return; // already closing: a second tap must not run it again
             dismiss();
             if (e.action != null) e.action.run();
         });
         return r;
     }
 
-    /** Adds lines under the existing ones (app shortcuts arrive a moment after the menu opens). */
+    /**
+     * Adds lines under the existing ones (app shortcuts arrive a moment after the menu
+     * opens). Under, never above: the rows already shown must not move under the finger.
+     */
     void append(List<Entry> more) {
         if (!showing || more.isEmpty()) return;
         Context c = card.getContext();
@@ -146,7 +150,7 @@ final class GlassMenu {
         if (add > room) lp.topMargin = Math.max(Ui.u(12), lp.topMargin - (add - Math.max(0, room)));
         lp.height += add;
         for (int i = 0; i < rows.size(); i++) {
-            card.addView(rows.get(i), i, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH));
+            card.addView(rows.get(i), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH));
         }
         card.setLayoutParams(lp);
     }

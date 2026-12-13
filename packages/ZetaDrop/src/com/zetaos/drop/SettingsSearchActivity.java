@@ -83,6 +83,7 @@ public class SettingsSearchActivity extends ZetaPage {
     private final List<Entry> shown = new ArrayList<>();
 
     private void show(String q) {
+        listing = true; // result rows come and go with every letter
         String n = norm(q).trim();
         shown.clear();
         if (n.isEmpty()) {

@@ -57,13 +57,13 @@ public class HomeActivity extends Activity {
 
     /** One mockup icon and the apps that can stand behind it. */
     private static final class Slot {
-        final String name;
+        final String id, name;
         final int glyph;
         final String[] packages;
         final Intent fallback;
 
-        Slot(String name, int glyph, Intent fallback, String... packages) {
-            this.name = name; this.glyph = glyph; this.fallback = fallback; this.packages = packages;
+        Slot(String id, String name, int glyph, Intent fallback, String... packages) {
+            this.id = id; this.name = name; this.glyph = glyph; this.fallback = fallback; this.packages = packages;
         }
     }
 
@@ -71,9 +71,15 @@ public class HomeActivity extends Activity {
     LinearLayout home;
     Pager pager;
     private LinearLayout dots;
-    /** Extra home pages after the first: each a list of "package/activity". */
-    private final List<List<String>> pages = new ArrayList<>();
-    private static final int PAGE_SIZE = 20; // 4 x 5
+    /** What is where: first page, other pages, dock, folders. */
+    HomeLayout layout;
+    private final java.util.LinkedHashMap<String, Slot> slotById = new java.util.LinkedHashMap<>();
+    private GridLayout firstGrid;
+    LinearLayout dockBar;
+    private FrameLayout folderScrim;   // the open folder card, if any
+    private View menuCell;             // the icon whose menu is open: moving the finger drags it
+    private boolean dragging;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     LinearLayout card;
     FrameLayout drawer;
     LinearLayout sheet, bestHit;
@@ -87,8 +93,10 @@ public class HomeActivity extends Activity {
     private float downX, downY;       // where the finger last went down, for the menu
     private int insetTop, insetBottom;
     private boolean drawerOpen, resumed;
+    private boolean wasStopped;  // the home screen was in the background since it last resumed
+    private boolean menuWasOpen; // a menu was open when the home screen was paused
     private List<Event> cachedEvents = new ArrayList<>();
-    private String cachedEventsKey = "";
+    private String cachedEventsKey; // null: today's events have not been read yet
     /** One worker for everything slow: the app list and the calendar. */
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private static WeakReference<HomeActivity> current = new WeakReference<>(null);
@@ -98,8 +106,8 @@ public class HomeActivity extends Activity {
 
     /** What a home icon stands for; kept as the tag of its cell. */
     private static final class CellInfo {
-        final int page, index;
-        final String component; // a pinned app, or null for a first-page slot
+        final int page, index;  // page: HomeLayout.DOCK, 0 for the first page, 1.. for the others
+        final String component; // a pinned app, or null for a slot or a folder
         final String[] packages;
 
         CellInfo(int page, int index, String component, String... packages) {
@@ -119,6 +127,8 @@ public class HomeActivity extends Activity {
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
 
         root = new FrameLayout(this);
+        slots();
+        loadLayout();
         // Figma: the home screen is the wallpaper itself, nothing painted over it.
         home = buildHome();
         root.addView(home, match());
@@ -128,6 +138,8 @@ public class HomeActivity extends Activity {
         setContentView(root);
         current = new WeakReference<>(this);
         GestureContract.take(getIntent(), getPackageName()); // a cold start has no icon to land on yet
+        root.setOnDragListener(this::onDrag);
+        FirstBoot.claimHome(this); // until it has worked once; a later choice of the user is kept
 
         IntentFilter pf = new IntentFilter();
         pf.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -230,6 +242,8 @@ public class HomeActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        wasStopped = false;
+        menuWasOpen = false;
         refreshCard();
         if (launched && !drawerOpen) {
             // Back from an app with no system animation into the icon (Back, Home button):
@@ -244,8 +258,15 @@ public class HomeActivity extends Activity {
     @Override
     protected void onPause() {
         resumed = false;
+        menuWasOpen = menu != null && menu.showing(); // Home is delivered after this: it then only closes the menu
         closeMenu(false);
         super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        wasStopped = true;
+        super.onStop();
     }
 
     /** The icon inside a home cell (the cell itself when it has none). */
@@ -276,7 +297,11 @@ public class HomeActivity extends Activity {
         launched = false;
         launchedFrom = null;
         closeMenu(false);
+        closeFolder(false);
         closeDrawerNow();
+        // Icons rebuilt while the home screen was in the background (an app was installed
+        // or updated) have no place yet: Android lays out only what is visible.
+        if (root.isLayoutRequested()) layoutNow();
         String pkg = gc.component.getPackageName();
         View cell = null;
         String kind = "none";
@@ -299,8 +324,10 @@ public class HomeActivity extends Activity {
         RectF rect = null;
         int page = pager.page();
         if (cell != null) {
-            page = ((CellInfo) cell.getTag()).page;
+            int at = ((CellInfo) cell.getTag()).page;
+            if (at >= 0) page = at; // an icon in the dock is on every page
             if (page != pager.page()) pager.goTo(page, false);
+            if (iconOf(cell).getWidth() == 0) layoutNow();
             rect = restRect(iconOf(cell));
         }
         if (rect == null) {
@@ -317,6 +344,14 @@ public class HomeActivity extends Activity {
         contractCount++;
         lastContract = "pkg=" + pkg + ";kind=" + kind + ";page=" + page
                 + ";rect=" + (rect == null ? "none" : rectText(rect)) + ";sent=" + (sent ? 1 : 0);
+    }
+
+    /** Measures and places everything now, without waiting for the next frame. */
+    private void layoutNow() {
+        if (root.getWidth() == 0 || root.getHeight() == 0) return;
+        root.measure(View.MeasureSpec.makeMeasureSpec(root.getWidth(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(root.getHeight(), View.MeasureSpec.EXACTLY));
+        root.layout(root.getLeft(), root.getTop(), root.getRight(), root.getBottom());
     }
 
     private static boolean stands(CellInfo c, String pkg) {
@@ -377,11 +412,23 @@ public class HomeActivity extends Activity {
 
     /** Icons sink a little under the finger and spring back. */
     private void pressable(View v) {
+        final float[] down = new float[2];
+        final int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
         v.setOnTouchListener((view, e) -> {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    down[0] = e.getRawX();
+                    down[1] = e.getRawY();
                     view.animate().scaleX(0.88f).scaleY(0.88f).setDuration(110)
                             .setInterpolator(EASE).start();
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    // The long press opened this icon's menu and the finger is still down:
+                    // moving it picks the icon up.
+                    if (menuCell == view && (Math.abs(e.getRawX() - down[0]) > slop
+                            || Math.abs(e.getRawY() - down[1]) > slop)) {
+                        startDrag(view);
+                    }
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
@@ -394,6 +441,7 @@ public class HomeActivity extends Activity {
     }
 
     private void closeMenu(boolean animate) {
+        menuCell = null;
         if (menu == null) return;
         if (animate) menu.dismiss(); else menu.dismissNow();
         menu = null;
@@ -418,6 +466,8 @@ public class HomeActivity extends Activity {
             e.add(new GlassMenu.Entry(names[i], () -> setIconStyle(look)).checked(look.equals(cur)));
         }
         e.add(GlassMenu.Entry.divider());
+        e.add(new GlassMenu.Entry(layout.dockOn ? L.t("Wyłącz dock", "Turn the dock off") : L.t("Włącz dock", "Turn the dock on"),
+                () -> setDock(!layout.dockOn)));
         e.add(new GlassMenu.Entry(L.t("Tapeta", "Wallpaper"), () -> start(Intent.createChooser(
                 new Intent(Intent.ACTION_SET_WALLPAPER), L.t("Tapeta", "Wallpaper")))));
         e.add(new GlassMenu.Entry(L.t("Ustawienia kropli", "Drop settings"),
@@ -430,10 +480,12 @@ public class HomeActivity extends Activity {
     /** Long press on an app icon: its shortcuts, then what can be done with the icon and the app. */
     private boolean appMenu(View cell, final String pkg, final String component, boolean onHome) {
         List<GlassMenu.Entry> e = new ArrayList<>();
-        if (component != null) {
-            if (onHome) e.add(new GlassMenu.Entry(L.t("Usuń z ekranu głównego", "Remove from home"),
-                    () -> removeFromHome(component)));
-            else e.add(new GlassMenu.Entry(L.t("Dodaj do ekranu głównego", "Add to home screen"),
+        if (onHome && cell.getTag() instanceof CellInfo && folderScrim == null) {
+            final CellInfo ci = (CellInfo) cell.getTag();
+            e.add(new GlassMenu.Entry(L.t("Usuń z ekranu głównego", "Remove from home"),
+                    () -> removeFromHome(ci.page, ci.index)));
+        } else if (!onHome && component != null) {
+            e.add(new GlassMenu.Entry(L.t("Dodaj do ekranu głównego", "Add to home screen"),
                     () -> addToHome(component)));
         }
         e.add(new GlassMenu.Entry(L.t("Informacje o aplikacji", "App info"), () -> appInfo(pkg)));
@@ -442,6 +494,7 @@ public class HomeActivity extends Activity {
                     new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)))).destructive());
         }
         showMenu(restRect(iconOf(cell)), e);
+        menuCell = onHome ? cell : null;
         addShortcuts(menu, pkg);
         return true;
     }
@@ -457,8 +510,8 @@ public class HomeActivity extends Activity {
 
     /** The app's own shortcuts (new message, new tab...) join the menu a moment after it opens. */
     private void addShortcuts(final GlassMenu m, final String pkg) {
-        if (m == null || io.isShutdown()) return;
-        io.execute(() -> {
+        if (m == null) return;
+        new Thread(() -> {
             final List<GlassMenu.Entry> out = new ArrayList<>();
             try {
                 final android.content.pm.LauncherApps la = getSystemService(android.content.pm.LauncherApps.class);
@@ -491,7 +544,7 @@ public class HomeActivity extends Activity {
                 return; // not the default home yet, or the user is locked: no shortcuts
             }
             if (!out.isEmpty()) runOnUiThread(() -> { if (m == menu && m.showing()) m.append(out); });
-        });
+        }, "zeta-shortcuts").start();
     }
 
     /** Long press on one of the first-page icons: the app that stands behind it. */
@@ -500,7 +553,14 @@ public class HomeActivity extends Activity {
         for (String p : slotPackages(s)) {
             if (pm.getLaunchIntentForPackage(p) != null) return appMenu(cell, p, null, true);
         }
-        return homeMenu(cell);
+        // No app behind this icon on the phone: it can still be moved or removed.
+        final CellInfo ci = (CellInfo) cell.getTag();
+        List<GlassMenu.Entry> e = new ArrayList<>();
+        e.add(new GlassMenu.Entry(L.t("Usuń z ekranu głównego", "Remove from home"),
+                () -> removeFromHome(ci.page, ci.index)));
+        showMenu(restRect(iconOf(cell)), e);
+        menuCell = cell;
+        return true;
     }
 
     private void setIconStyle(String look) {
@@ -524,14 +584,15 @@ public class HomeActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         // Home pressed while already on the home screen, as opposed to coming back from an app.
-        boolean alreadyHome = hasWindowFocus()
+        boolean alreadyHome = !wasStopped
                 && (intent.getFlags() & Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT) == 0;
         GestureContract gc = GestureContract.take(intent, getPackageName());
         if (gc != null && !alreadyHome) {
             onContract(gc);
             return;
         }
-        if (menu != null && menu.showing()) { closeMenu(true); return; }
+        if (menuWasOpen || (menu != null && menu.showing())) { closeMenu(true); menuWasOpen = false; return; }
+        if (folderScrim != null) { closeFolder(true); return; }
         if (alreadyHome && !drawerOpen) pager.goTo(0, true);
         closeDrawer();
     }
@@ -539,6 +600,7 @@ public class HomeActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (menu != null && menu.showing()) closeMenu(true);
+        else if (folderScrim != null) closeFolder(true);
         else if (drawerOpen) closeDrawer(); // a home screen never finishes
         else if (pager.page() > 0) pager.goTo(0, true);
     }
@@ -576,6 +638,9 @@ public class HomeActivity extends Activity {
         z(w, prefix, "apps", allApps.size());
         z(w, prefix, "page", pager.page());
         z(w, prefix, "pages", pager.getChildCount());
+        z(w, prefix, "dock.on", layout.dockOn);
+        z(w, prefix, "dock.items", layout.dock.size());
+        z(w, prefix, "folder.open", folderScrim != null);
         z(w, prefix, "card.rect", rectOf(card));
         z(w, prefix, "pill.rect", rectOf(homePill));
         z(w, prefix, "sheet.rect", rectOf(sheet));
@@ -587,8 +652,9 @@ public class HomeActivity extends Activity {
         collectCells(pager, cells, new ArrayList<>());
         for (View cell : cells) {
             CellInfo c = (CellInfo) cell.getTag();
-            if (c.page != pager.page()) continue;
-            z(w, prefix, "cell." + c.index, cell.getContentDescription() + "|" + rectOf(iconOf(cell)));
+            if (c.page != pager.page() && c.page != HomeLayout.DOCK) continue;
+            z(w, prefix, (c.page == HomeLayout.DOCK ? "dock." : "cell.") + c.index,
+                    cell.getContentDescription() + "|" + rectOf(iconOf(cell)));
         }
     }
 
@@ -632,21 +698,12 @@ public class HomeActivity extends Activity {
         card.setOnClickListener(v -> launchSlot(CALENDAR, v));
         first.addView(card);
 
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(4);
-        Slot[] apps = slots();
-        for (int i = 0; i < apps.length; i++) {
-            View cell = appCell(apps[i], i, 64, true);
-            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
-                    GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1f));
-            lp.width = 0;
-            lp.topMargin = i >= 4 ? Ui.u(22) : 0;
-            grid.addView(cell, lp);
-        }
+        firstGrid = new GridLayout(this);
+        firstGrid.setColumnCount(4);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         glp.topMargin = Ui.u(28);
-        first.addView(grid, glp);
+        first.addView(firstGrid, glp);
 
         // Page dots, shown once there is more than one page.
         dots = new LinearLayout(this);
@@ -655,6 +712,17 @@ public class HomeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.u(18));
         dotsLp.bottomMargin = Ui.u(6);
         col.addView(dots, dotsLp);
+
+        // Dock: a glass bar for four favourites, switched on from the long-press menu.
+        dockBar = new LinearLayout(this);
+        dockBar.setGravity(Gravity.CENTER_VERTICAL);
+        dockBar.setBackground(Glass.sampled(this, dockBar, 0x40000000, Ui.uf(30)));
+        dockBar.setPadding(Ui.u(10), 0, Ui.u(10), 0);
+        LinearLayout.LayoutParams dockLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.u(82));
+        dockLp.leftMargin = dockLp.rightMargin = Ui.u(24);
+        dockLp.bottomMargin = Ui.u(12);
+        col.addView(dockBar, dockLp);
         rebuildPages();
 
         // Search pill, as in Figma: the drop's black, thin rim, accent magnifier.
@@ -679,27 +747,99 @@ public class HomeActivity extends Activity {
         return col;
     }
 
-    private View appCell(Slot s, int index, int size, boolean label) {
+    /** The picture of an item: a slot's glyph, an app's icon, a folder's tile. Null when the app is gone. */
+    private android.graphics.drawable.Drawable iconOf(HomeLayout.Item it, int tile) {
+        if (it.isFolder()) {
+            List<android.graphics.drawable.Drawable> kids = new ArrayList<>();
+            for (HomeLayout.Item k : it.items) {
+                android.graphics.drawable.Drawable d = iconOf(k, DropIcon.TILE_SHEET);
+                if (d != null && kids.size() < 9) kids.add(d);
+            }
+            return new FolderIcon(kids);
+        }
+        if (it.isSlot()) {
+            Slot s = slotById.get(it.key.substring(5));
+            return s == null ? null : DropIcon.glyph(this, s.glyph, tile);
+        }
+        ComponentName cn = ComponentName.unflattenFromString(it.key);
+        if (cn == null) return null;
+        for (App a : allApps) {
+            if (it.key.equals(a.launch.getComponent().flattenToString())) {
+                return DropIcon.of(this, cn.getPackageName(), fresh(a.raw), tile);
+            }
+        }
+        try {
+            return DropIcon.of(this, cn.getPackageName(), getPackageManager().getActivityIcon(cn), tile);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
+    private String labelOf(HomeLayout.Item it) {
+        if (it.isFolder()) return it.name == null || it.name.isEmpty() ? L.t("Folder", "Folder") : it.name;
+        if (it.isSlot()) {
+            Slot s = slotById.get(it.key.substring(5));
+            return s == null ? "" : s.name;
+        }
+        for (App a : allApps) if (it.key.equals(a.launch.getComponent().flattenToString())) return a.label;
+        try {
+            ComponentName cn = ComponentName.unflattenFromString(it.key);
+            return getPackageManager().getActivityInfo(cn, 0).loadLabel(getPackageManager()).toString();
+        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+            return "";
+        }
+    }
+
+    private String[] packagesOf(HomeLayout.Item it) {
+        if (it.isFolder()) {
+            List<String> out = new ArrayList<>();
+            for (HomeLayout.Item k : it.items) out.addAll(java.util.Arrays.asList(packagesOf(k)));
+            return out.toArray(new String[0]);
+        }
+        if (it.isSlot()) {
+            Slot s = slotById.get(it.key.substring(5));
+            return s == null ? new String[0] : slotPackages(s);
+        }
+        return new String[] {it.pkg()};
+    }
+
+    /** One icon with its label, for the first page, the other pages, the dock or a folder card. */
+    private View buildCell(final HomeLayout.Item it, final int container, final int index, int size, boolean label) {
+        android.graphics.drawable.Drawable d = iconOf(it, DropIcon.TILE_HOME);
+        if (d == null) return null; // the app is gone
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
         ImageView icon = new ImageView(this);
-        icon.setImageDrawable(DropIcon.glyph(this, s.glyph, DropIcon.TILE_HOME));
+        icon.setImageDrawable(d);
         cell.addView(icon, new LinearLayout.LayoutParams(Ui.u(size), Ui.u(size)));
+        String name = labelOf(it);
         if (label) {
-            TextView t = Ui.text(this, s.name, 12, Color.WHITE, Ui.medium());
+            TextView t = Ui.text(this, name, 12, Color.WHITE, Ui.medium());
             t.setShadowLayer(Ui.uf(2), 0, Ui.uf(1), 0x66000000);
             t.setGravity(Gravity.CENTER);
             t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = Ui.u(7);
             cell.addView(t, lp);
         }
-        cell.setContentDescription(s.name);
-        cell.setTag(new CellInfo(0, index, null, slotPackages(s)));
-        cell.setOnClickListener(v -> launchSlot(s, v));
-        cell.setOnLongClickListener(v -> slotMenu(s, v));
+        cell.setContentDescription(name);
+        cell.setTag(new CellInfo(container, index, it.isFolder() || it.isSlot() ? null : it.key, packagesOf(it)));
+        if (it.isFolder()) {
+            cell.setOnClickListener(v -> openFolder(container, index));
+            cell.setOnLongClickListener(v -> folderMenu(v));
+        } else if (it.isSlot()) {
+            final Slot s = slotById.get(it.key.substring(5));
+            cell.setOnClickListener(v -> launchSlot(s, v));
+            cell.setOnLongClickListener(v -> slotMenu(s, v));
+        } else {
+            final ComponentName cn = ComponentName.unflattenFromString(it.key);
+            final Intent launch = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn);
+            cell.setOnClickListener(v -> start(launch, v));
+            cell.setOnLongClickListener(v -> appMenu(v, cn.getPackageName(), it.key, true));
+        }
         pressable(cell);
         return cell;
     }
@@ -721,34 +861,50 @@ public class HomeActivity extends Activity {
     private static final int GRAY = 0xFF8E8E93;
     private Slot CALENDAR;
 
-    /** The eight apps on the first page, in the Figma order. */
-    private Slot[] slots() {
+    /** The eight apps of the mockup's first page. Each stands for whichever of its apps is installed. */
+    private void slots() {
         Slot[] s = new Slot[] {
-            new Slot(L.t("Telefon", "Phone"), R.drawable.ic_phone,
+            new Slot("phone", L.t("Telefon", "Phone"), R.drawable.ic_phone,
                     new Intent(Intent.ACTION_DIAL), "com.android.dialer", "com.google.android.dialer"),
-            new Slot(L.t("Wiadomości", "Messages"), R.drawable.ic_messages,
+            new Slot("messages", L.t("Wiadomości", "Messages"), R.drawable.ic_messages,
                     category(Intent.CATEGORY_APP_MESSAGING),
                     "com.google.android.apps.messaging", "com.android.messaging"),
-            new Slot(L.t("Aparat", "Camera"), R.drawable.ic_camera,
+            new Slot("camera", L.t("Aparat", "Camera"), R.drawable.ic_camera,
                     new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
                     "org.lineageos.aperture", "org.lineageos.snap", "com.android.camera2"),
-            new Slot(L.t("Galeria", "Gallery"), R.drawable.ic_gallery,
+            new Slot("gallery", L.t("Galeria", "Gallery"), R.drawable.ic_gallery,
                     category(Intent.CATEGORY_APP_GALLERY),
                     "com.android.gallery3d", "org.lineageos.gallery", "com.google.android.apps.photos"),
-            new Slot(L.t("Zegar", "Clock"), R.drawable.ic_clock,
+            new Slot("clock", L.t("Zegar", "Clock"), R.drawable.ic_clock,
                     new Intent(AlarmClock.ACTION_SHOW_ALARMS),
                     "com.android.deskclock", "com.google.android.deskclock"),
-            new Slot(L.t("Muzyka", "Music"), R.drawable.ic_music,
+            new Slot("music", L.t("Muzyka", "Music"), R.drawable.ic_music,
                     category(Intent.CATEGORY_APP_MUSIC),
                     "org.lineageos.eleven", "com.google.android.apps.youtube.music", "com.spotify.music"),
-            new Slot(L.t("Kalendarz", "Calendar"), R.drawable.ic_calendar,
+            new Slot("calendar", L.t("Kalendarz", "Calendar"), R.drawable.ic_calendar,
                     category(Intent.CATEGORY_APP_CALENDAR),
                     "org.lineageos.etar", "com.android.calendar", "com.google.android.calendar"),
-            new Slot(L.t("Ustawienia", "Settings"), R.drawable.ic_settings,
+            new Slot("settings", L.t("Ustawienia", "Settings"), R.drawable.ic_settings,
                     new Intent(Settings.ACTION_SETTINGS), "com.zetaos.drop"),
         };
+        slotById.clear();
+        for (Slot x : s) slotById.put(x.id, x);
         CALENDAR = s[6];
-        return s;
+    }
+
+    private void loadLayout() {
+        android.content.SharedPreferences p = getSharedPreferences("home", MODE_PRIVATE);
+        String[] defaults = new String[slotById.size()];
+        int i = 0;
+        for (String id : slotById.keySet()) defaults[i++] = "slot:" + id;
+        layout = HomeLayout.load(p.getString("first", null), p.getString("pages", "[]"),
+                p.getString("dock", null), p.getBoolean("dock_on", false), defaults);
+    }
+
+    private void saveLayout() {
+        getSharedPreferences("home", MODE_PRIVATE).edit()
+                .putString("first", layout.firstJson()).putString("pages", layout.pagesJson())
+                .putString("dock", layout.dockJson()).putBoolean("dock_on", layout.dockOn).apply();
     }
 
     private static Intent category(String cat) {
@@ -794,12 +950,13 @@ public class HomeActivity extends Activity {
                 == PackageManager.PERMISSION_GRANTED;
         if (!allowed) {
             cachedEvents = new ArrayList<>();
-            cachedEventsKey = "";
+            cachedEventsKey = null;
         }
         renderCard(cachedEvents, allowed);
-        if (!allowed || io.isShutdown()) return;
+        if (!allowed) return;
         final Calendar now = Calendar.getInstance();
-        io.execute(() -> {
+        // On its own thread: the app scan can take seconds and must not hold this back.
+        new Thread(() -> {
             final List<Event> found = todaysEvents(now);
             StringBuilder k = new StringBuilder();
             for (Event e : found) k.append(e.title).append('|').append(e.begin).append('|')
@@ -811,7 +968,7 @@ public class HomeActivity extends Activity {
                 cachedEventsKey = key;
                 renderCard(found, true);
             });
-        });
+        }, "zeta-calendar").start();
     }
 
     private void askCalendar() {
@@ -851,6 +1008,11 @@ public class HomeActivity extends Activity {
         head.addView(date, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         card.addView(head);
 
+        if (allowed && cachedEventsKey == null) {
+            // Not read yet: say nothing about the day rather than "no events".
+            card.setOnClickListener(v -> launchSlot(CALENDAR, v));
+            return;
+        }
         if (events.isEmpty()) {
             addEventRow(allowed ? L.t("Brak wydarzeń", "No events") : L.t("Pokaż wydarzenia", "Show events"),
                     allowed ? L.t("Dzień wolny", "Free day") : L.t("Zezwól na dostęp do kalendarza", "Allow calendar access"), Ui.ACCENT);
@@ -1099,112 +1261,81 @@ public class HomeActivity extends Activity {
                 Uri.fromParts("package", pkg, null)));
     }
 
-    private void loadPages() {
-        pages.clear();
-        String raw = getSharedPreferences("home", MODE_PRIVATE).getString("pages", "[]");
-        try {
-            org.json.JSONArray arr = new org.json.JSONArray(raw);
-            for (int i = 0; i < arr.length(); i++) {
-                org.json.JSONArray pg = arr.getJSONArray(i);
-                List<String> list = new ArrayList<>();
-                for (int j = 0; j < pg.length(); j++) list.add(pg.getString(j));
-                if (!list.isEmpty()) pages.add(list);
-            }
-        } catch (org.json.JSONException ignored) { }
+    /** How many rows of icons fit into a height. */
+    private static int rowsThatFit(int heightPx) {
+        int cell = Ui.u(64 + 7 + 16), gap = Ui.u(22);
+        return Math.max(1, (heightPx + gap) / (cell + gap));
     }
 
-    private void savePages() {
-        org.json.JSONArray arr = new org.json.JSONArray();
-        for (List<String> pg : pages) {
-            if (pg.isEmpty()) continue;
-            org.json.JSONArray a = new org.json.JSONArray();
-            for (String c : pg) a.put(c);
-            arr.put(a);
-        }
-        getSharedPreferences("home", MODE_PRIVATE).edit().putString("pages", arr.toString()).apply();
+    /** Icons a page holds; before the first layout pass, the 4 x 5 of the mockup. */
+    private int pageCap() {
+        int h = pager == null ? 0 : pager.getHeight();
+        return h <= 0 ? 20 : 4 * rowsThatFit(h);
+    }
+
+    private int firstCap() {
+        int h = pager == null ? 0 : pager.getHeight();
+        if (h <= 0 || card.getHeight() <= 0) return 8;
+        return 4 * rowsThatFit(h - card.getHeight() - Ui.u(28));
     }
 
     /** Adds an app to the last page, or starts a new page when that one is full. */
     private void addToHome(String component) {
-        for (List<String> pg : pages) if (pg.contains(component)) {
+        int page = layout.add(component, pageCap());
+        if (page < 0) {
             android.widget.Toast.makeText(this, L.t("Już jest na ekranie", "Already on home"),
                     android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        if (pages.isEmpty() || pages.get(pages.size() - 1).size() >= PAGE_SIZE) {
-            pages.add(new ArrayList<>());
-        }
-        pages.get(pages.size() - 1).add(component);
-        savePages();
+        saveLayout();
         rebuildPages();
         closeDrawer();
-        pager.post(() -> pager.goTo(pages.size(), true));
+        pager.post(() -> pager.goTo(page, true));
     }
 
-    private void removeFromHome(String component) {
-        for (List<String> pg : pages) pg.remove(component);
-        savePages();
-        loadPages(); // drops empty pages
+    private void removeFromHome(int container, int index) {
+        if (layout.remove(container, index) == null) return;
+        saveLayout();
         rebuildPages();
     }
 
-    private void rebuildPages() {
+    /** Builds every icon again from the layout: first page, other pages, dock. */
+    void rebuildPages() {
         closeMenu(false); // its icon is about to be replaced
-        if (pages.isEmpty()) loadPages();
+        closeFolder(false);
+        fillGrid(firstGrid, layout.first, HomeLayout.FIRST);
         while (pager.getChildCount() > 1) pager.removeViewAt(1);
-        for (int p = 0; p < pages.size(); p++) pager.addView(buildPage(pages.get(p), p + 1));
+        for (int p = 1; p <= layout.pages.size(); p++) pager.addView(buildPage(p));
+        dockBar.removeAllViews();
+        dockBar.setVisibility(layout.dockOn ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < layout.dock.size(); i++) {
+            View cell = buildCell(layout.dock.get(i), HomeLayout.DOCK, i, 58, false);
+            if (cell != null) dockBar.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
         if (pager.page() >= pager.getChildCount()) pager.goTo(pager.getChildCount() - 1, false);
         updateDots();
     }
 
-    private View buildPage(List<String> comps, int page) {
+    private void fillGrid(GridLayout grid, List<HomeLayout.Item> items, int container) {
+        grid.removeAllViews();
+        int shown = 0;
+        for (int i = 0; i < items.size(); i++) {
+            View cell = buildCell(items.get(i), container, i, 64, true);
+            if (cell == null) continue;
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
+                    GridLayout.spec(shown / 4), GridLayout.spec(shown % 4, 1f));
+            lp.width = 0;
+            lp.topMargin = shown >= 4 ? Ui.u(22) : 0;
+            grid.addView(cell, lp);
+            shown++;
+        }
+    }
+
+    private View buildPage(int container) {
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(4);
-        PackageManager pm = getPackageManager();
-        int i = 0;
-        for (String comp : comps) {
-            android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(comp);
-            if (cn == null) continue;
-            android.graphics.drawable.Drawable icon = null;
-            String label = null;
-            for (App a : allApps) if (comp.equals(a.launch.getComponent().flattenToString())) {
-                icon = fresh(a.raw); label = a.label;
-            }
-            try {
-                if (icon == null) icon = pm.getActivityIcon(cn);
-                if (label == null) label = pm.getActivityInfo(cn, 0).loadLabel(pm).toString();
-            } catch (PackageManager.NameNotFoundException e) {
-                continue; // uninstalled
-            }
-            LinearLayout cell = new LinearLayout(this);
-            cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            ImageView iv = new ImageView(this);
-            iv.setImageDrawable(DropIcon.of(this, cn.getPackageName(), icon, DropIcon.TILE_HOME));
-            cell.addView(iv, new LinearLayout.LayoutParams(Ui.u(64), Ui.u(64)));
-            TextView t = Ui.text(this, label, 12, Color.WHITE, Ui.medium());
-            t.setShadowLayer(Ui.uf(2), 0, Ui.uf(1), 0x66000000);
-            t.setGravity(Gravity.CENTER);
-            t.setSingleLine(true);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tl.topMargin = Ui.u(7);
-            cell.addView(t, tl);
-            final Intent launch = new Intent(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn);
-            cell.setContentDescription(label);
-            cell.setTag(new CellInfo(page, i, comp, cn.getPackageName()));
-            cell.setOnClickListener(v -> start(launch, v));
-            pressable(cell);
-            cell.setOnLongClickListener(v -> appMenu(v, cn.getPackageName(), comp, true));
-            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
-                    GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1f));
-            lp.width = 0;
-            lp.topMargin = i >= 4 ? Ui.u(22) : 0;
-            grid.addView(cell, lp);
-            i++;
-        }
+        List<HomeLayout.Item> items = layout.container(container);
+        if (items != null) fillGrid(grid, items, container);
         FrameLayout wrap = new FrameLayout(this);
         wrap.setPadding(Ui.u(24), 0, Ui.u(24), 0);
         wrap.setTag(Glass.PAGE);
@@ -1212,6 +1343,238 @@ public class HomeActivity extends Activity {
         wrap.addView(grid, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return wrap;
+    }
+
+    /** Switches the dock and makes room for it: what no longer fits moves to the next page. */
+    void setDock(boolean on) {
+        if (on == layout.dockOn) return;
+        layout.setDock(on);
+        saveLayout();
+        rebuildPages();
+        // The pager changes height with the dock; fit the pages to it once that is known.
+        root.post(() -> root.post(() -> {
+            if (isDestroyed()) return;
+            layout.reflow(firstCap(), pageCap());
+            saveLayout();
+            rebuildPages();
+        }));
+    }
+
+    // ---------------------------------------------------------------- folders
+
+    private boolean folderMenu(View cell) {
+        final CellInfo ci = (CellInfo) cell.getTag();
+        List<GlassMenu.Entry> e = new ArrayList<>();
+        e.add(new GlassMenu.Entry(L.t("Otwórz i zmień nazwę", "Open and rename"), () -> openFolder(ci.page, ci.index)));
+        e.add(new GlassMenu.Entry(L.t("Rozwiąż folder", "Ungroup"), () -> {
+            if (layout.dissolve(ci.page, ci.index)) {
+                layout.reflow(firstCap(), pageCap());
+                saveLayout();
+                rebuildPages();
+            }
+        }));
+        showMenu(restRect(iconOf(cell)), e);
+        menuCell = cell;
+        return true;
+    }
+
+    /** The folder opens as a glass card in the middle of the screen. */
+    void openFolder(final int container, final int index) {
+        closeMenu(false);
+        closeFolder(false);
+        List<HomeLayout.Item> list = layout.container(container);
+        if (list == null || index >= list.size() || !list.get(index).isFolder()) return;
+        final HomeLayout.Item f = list.get(index);
+        folderScrim = new FrameLayout(this);
+        folderScrim.setBackgroundColor(0x66000000);
+        folderScrim.setOnClickListener(v -> closeFolder(true));
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setClickable(true);
+        box.setBackground(Glass.sampled(this, box, 0x59000000, Ui.uf(34)).solid(0xF2101012));
+        box.setPadding(Ui.u(18), Ui.u(16), Ui.u(18), Ui.u(20));
+
+        final EditText title = new EditText(this);
+        title.setText(f.name);
+        title.setHint(L.t("Folder", "Folder"));
+        title.setHintTextColor(0x80FFFFFF);
+        title.setTextColor(Color.WHITE);
+        title.setTypeface(Ui.semi());
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.uf(20));
+        title.setSingleLine(true);
+        title.setBackground(null);
+        title.setPadding(Ui.u(6), 0, Ui.u(6), Ui.u(12));
+        title.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        title.setOnEditorActionListener((v, action, ev) -> {
+            title.clearFocus();
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(title.getWindowToken(), 0);
+            return true;
+        });
+        title.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable s) {
+                f.name = s.toString().trim();
+                saveLayout();
+            }
+        });
+        box.addView(title);
+
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(3);
+        for (int j = 0; j < f.items.size(); j++) {
+            final int child = j;
+            final HomeLayout.Item k = f.items.get(j);
+            View cell = buildCell(k, container, index, 60, true);
+            if (cell == null) continue;
+            // inside the card a long press takes the app back out of the folder
+            cell.setOnLongClickListener(v -> {
+                List<GlassMenu.Entry> e = new ArrayList<>();
+                e.add(new GlassMenu.Entry(L.t("Wyjmij z folderu", "Take out of the folder"), () -> {
+                    closeFolder(false);
+                    if (layout.takeOut(container, index, child)) {
+                        layout.reflow(firstCap(), pageCap());
+                        saveLayout();
+                        rebuildPages();
+                    }
+                }));
+                if (k.pkg() != null) e.add(new GlassMenu.Entry(L.t("Informacje o aplikacji", "App info"), () -> appInfo(k.pkg())));
+                showMenu(restRect(iconOf(v)), e);
+                return true;
+            });
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
+                    GridLayout.spec(grid.getChildCount() / 3), GridLayout.spec(grid.getChildCount() % 3, 1f));
+            lp.width = 0;
+            lp.topMargin = grid.getChildCount() >= 3 ? Ui.u(18) : 0;
+            grid.addView(cell, lp);
+        }
+        box.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(Ui.u(334), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        folderScrim.addView(box, blp);
+        root.addView(folderScrim, match());
+        folderScrim.setAlpha(0f);
+        box.setScaleX(0.8f);
+        box.setScaleY(0.8f);
+        folderScrim.animate().alpha(1f).setDuration(200).start();
+        box.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(EASE).start();
+    }
+
+    boolean folderOpen() { return folderScrim != null; }
+
+    private void closeFolder(boolean animate) {
+        if (folderScrim == null) return;
+        final FrameLayout scrim = folderScrim;
+        folderScrim = null;
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(scrim.getWindowToken(), 0);
+        if (animate) {
+            scrim.animate().alpha(0f).setDuration(160).withEndAction(() -> {
+                root.removeView(scrim);
+                rebuildPages(); // the folder's name or content may have changed
+            }).start();
+        } else {
+            root.removeView(scrim);
+        }
+    }
+
+    // ------------------------------------------------------------------ drag
+
+    /** What is being dragged: where it came from in the layout. */
+    private static final class DragInfo {
+        final int container, index;
+        DragInfo(int container, int index) { this.container = container; this.index = index; }
+    }
+
+    private Runnable edgeTurn;
+
+    /** The finger moved while an icon's menu was open: the menu goes, the icon comes along. */
+    private void startDrag(View cell) {
+        if (dragging || !(cell.getTag() instanceof CellInfo) || folderScrim != null) return;
+        CellInfo ci = (CellInfo) cell.getTag();
+        closeMenu(false);
+        if (cell.startDragAndDrop(null, new View.DragShadowBuilder(iconOf(cell)),
+                new DragInfo(ci.page, ci.index), View.DRAG_FLAG_OPAQUE)) {
+            dragging = true;
+            cell.setAlpha(0.25f);
+        }
+    }
+
+    private boolean onDrag(View v, android.view.DragEvent e) {
+        if (!(e.getLocalState() instanceof DragInfo)) return false;
+        DragInfo d = (DragInfo) e.getLocalState();
+        switch (e.getAction()) {
+            case android.view.DragEvent.ACTION_DRAG_LOCATION:
+                edge(e.getX());
+                break;
+            case android.view.DragEvent.ACTION_DROP:
+                dropAt(d.container, d.index, e.getX(), e.getY());
+                break;
+            case android.view.DragEvent.ACTION_DRAG_ENDED:
+                dragging = false;
+                if (edgeTurn != null) ui.removeCallbacks(edgeTurn);
+                edgeTurn = null;
+                root.post(() -> { if (!isDestroyed()) rebuildPages(); });
+                break;
+            default:
+                break;
+        }
+        return true;
+    }
+
+    /** Holding the icon at the left or right edge turns the page, also onto a new last page. */
+    private void edge(float x) {
+        final int dir = x < Ui.u(24) ? -1 : x > root.getWidth() - Ui.u(24) ? 1 : 0;
+        if (dir == 0) {
+            if (edgeTurn != null) ui.removeCallbacks(edgeTurn);
+            edgeTurn = null;
+            return;
+        }
+        if (edgeTurn != null) return;
+        edgeTurn = () -> {
+            edgeTurn = null;
+            int next = pager.page() + dir;
+            if (next < 0) return;
+            if (next >= pager.getChildCount()) {
+                if (next > layout.pages.size() + 1) return;
+                pager.addView(buildPage(next)); // an empty page to drop onto
+                updateDots();
+            }
+            pager.goTo(next, true);
+        };
+        ui.postDelayed(edgeTurn, 500);
+    }
+
+    /**
+     * Drops the dragged icon at a point of the screen: onto another icon (a folder), or
+     * between icons (it moves there). Decided from where the icons really are.
+     */
+    boolean dropAt(int fromContainer, int fromIndex, float x, float y) {
+        int target = pager.page();
+        RectF dock = layout.dockOn ? restRect(dockBar) : null;
+        if (dock != null && dock.contains(x, y)) target = HomeLayout.DOCK;
+        List<View> cells = new ArrayList<>();
+        collectCells(target == HomeLayout.DOCK ? dockBar : pager.getChildAt(Math.min(target, pager.getChildCount() - 1)),
+                cells, new ArrayList<>());
+        boolean done = false;
+        int to = 0;
+        for (View cell : cells) {
+            CellInfo ci = (CellInfo) cell.getTag();
+            RectF icon = restRect(iconOf(cell)), whole = restRect(cell);
+            if (icon == null || whole == null) continue;
+            float m = icon.width() * 0.2f;
+            boolean self = ci.page == fromContainer && ci.index == fromIndex;
+            if (!self && x > icon.left + m && x < icon.right - m && y > icon.top + m && y < icon.bottom - m) {
+                done = layout.dropOnto(fromContainer, fromIndex, target, ci.index);
+                if (done) break;
+            }
+            // reading order: rows above, and in the same row what lies left of the point
+            if (y > whole.bottom || (y >= whole.top && x > whole.centerX())) to = ci.index + 1;
+        }
+        if (!done) done = layout.move(fromContainer, fromIndex, target, to);
+        if (done) {
+            layout.reflow(firstCap(), pageCap());
+            saveLayout();
+        }
+        return done;
     }
 
     private void updateDots() {
@@ -1302,19 +1665,9 @@ public class HomeActivity extends Activity {
         }
     };
 
-    /** An app was uninstalled: its icons leave the home pages for good. */
+    /** An app was uninstalled: its icons leave the home screen for good. */
     private void forgetPackage(String pkg) {
-        if (pkg == null) return;
-        boolean changed = false;
-        for (List<String> pg : pages) {
-            for (int i = pg.size() - 1; i >= 0; i--) {
-                if (pg.get(i).startsWith(pkg + "/")) { pg.remove(i); changed = true; }
-            }
-        }
-        if (changed) {
-            savePages();
-            loadPages(); // drops pages that are now empty
-        }
+        if (pkg != null && layout.removePackage(pkg)) saveLayout();
     }
 
     private void fillDrawer(String query) {

@@ -67,6 +67,19 @@ R="$(am broadcast -n com.zetaos.home/.HomeControl -a com.zetaos.home.action.OPTI
 has "nieznany styl ikon jest odrzucany" "$R" "result=0"
 sleep 1
 
+# Dock: wlaczenie przenosi do niego pierwszy rzad ikon, wylaczenie oddaje je na strone.
+DOCK0="$(zhome | zval dock.on)"
+R="$(am broadcast -n com.zetaos.home/.HomeControl -a com.zetaos.home.action.OPTIONS --ez dock true 2>&1)"
+has "dock: polecenie przyjete" "$R" "dock=1"
+sleep 2
+is "dock wlaczony" true "$(zhome | zval dock.on)"
+N="$(zhome | zval dock.items)"
+if [ "${N:-0}" -ge 1 ]; then ok "dock ma ikony" "$N"; else bad "dock ma ikony" "pusty"; fi
+shot dock
+[ "$DOCK0" = true ] || am broadcast -n com.zetaos.home/.HomeControl -a com.zetaos.home.action.OPTIONS --ez dock false > /dev/null 2>&1
+sleep 2
+is "dock wraca do stanu sprzed testu" "${DOCK0:-false}" "$(zhome | zval dock.on)"
+
 # Strony: przesuniecie w bok, jesli jest wiecej niz jedna.
 P="$(zhome | zval pages)"
 if [ "${P:-1}" -gt 1 ]; then

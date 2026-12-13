@@ -90,9 +90,14 @@ public class SystemSettingsActivity extends ZetaPage {
      * Only this fixed list of pages; nothing else can be started through it.
      */
     private void route(Intent intent) {
-        String page = intent == null ? null : intent.getStringExtra("page");
-        if (page == null) return;
-        intent.removeExtra("page");
+        String page;
+        try {
+            page = intent == null ? null : intent.getStringExtra("page");
+            if (page == null) return;
+            intent.removeExtra("page");
+        } catch (RuntimeException e) {
+            return; // extras this app cannot read: nothing to open
+        }
         Class<?> target;
         switch (page.toLowerCase(java.util.Locale.ROOT)) {
             case "display": target = DisplayActivity.class; break;
