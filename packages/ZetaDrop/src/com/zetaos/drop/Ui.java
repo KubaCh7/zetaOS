@@ -10,6 +10,21 @@ import android.view.animation.AnimationUtils;
 final class Ui {
     private Ui() {}
 
+    /**
+     * Fingerprint of the sources this build was made from (assets/zeta_src.txt, written by
+     * tools/build_apk.sh), or "" when the build has none. The phone tests compare it with
+     * the repository to tell whether the phone runs the code under test.
+     */
+    static String srcHash(Context c) {
+        try (java.io.InputStream in = c.getAssets().open("zeta_src.txt")) {
+            byte[] b = new byte[64];
+            int n = in.read(b);
+            return n <= 0 ? "" : new String(b, 0, n, java.nio.charset.StandardCharsets.US_ASCII).trim();
+        } catch (java.io.IOException | RuntimeException e) {
+            return "";
+        }
+    }
+
     static final int CARD = 0x17FFFFFF, LIQ = 0x59000000, SEP = 0x1FFFFFFF;
     static final int GRAY = 0xFF8E8E93, CHEV = 0xFF5A5A5E;
     static final int G1 = 0xFFF0D79E, G2 = 0xFFA8844F, GOLD = 0xFFF2D18F, INK = 0xFF1F170A;

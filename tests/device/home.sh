@@ -11,7 +11,10 @@ am start -W -a android.intent.action.MAIN -c android.intent.category.HOME > /dev
 input keyevent KEYCODE_HOME
 sleep 1
 Z="$(zhome)"
-if [ -z "$Z" ]; then bad "ekran glowny odpowiada" "brak stanu z dumpsys"; return 0; fi
+if [ -z "$(echo "$Z" | zval version)" ]; then
+    bad "ekran glowny odpowiada" "brak stanu z dumpsys: ZetaHome nie jest ekranem glownym albo jest stary"
+    return 0
+fi
 is "ekran glowny jest na wierzchu" true "$(echo "$Z" | zval resumed)"
 is "szuflada zamknieta na starcie" false "$(echo "$Z" | zval drawer.open)"
 shot home

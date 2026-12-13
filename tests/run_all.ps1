@@ -13,8 +13,16 @@ Get-ChildItem (Join-Path $here "device") -Filter *.sh | ForEach-Object {
     & adb push $_.FullName ($dev + "/") 2>&1 | Out-Null
 }
 $suites = ($args -join " ")
-& adb shell ("sh " + $dev + "/run.sh " + $suites)
-$failed = (& adb shell ("grep -c ""^FAIL|"" " + $dev + "/out/results.txt") | Out-String).Trim()
+# Odciski zrodel z repo: smoke porownuje je z tym, co podaja aplikacje na telefonie.
+function Get-Src($name) {
+    $f = Join-Path (Split-Path -Parent $here) ("packages\" + $name + "\assets\zeta_src.txt")
+    if (Test-Path $f) { return ([string](Get-Content $f -TotalCount 1) -replace "[^0-9a-f]", "") }
+    return ""
+}
+$vars = "ZT_SRC_HOME=" + (Get-Src "ZetaHome") + " ZT_SRC_DROP=" + (Get-Src "ZetaDrop") + " "
+& adb shell ($vars + "sh " + $dev + "/run.sh " + $suites)
+# Pojedyncze cudzyslowy: Windows PowerShell 5.1 gubi podwojne w argumentach programow.
+$failed = (& adb shell ("grep -c '^FAIL|' " + $dev + "/out/results.txt") | Out-String).Trim()
 $out = Join-Path $here "out\phone"
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force (Join-Path $here "out") | Out-Null

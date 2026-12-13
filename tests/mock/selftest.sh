@@ -19,6 +19,7 @@ scenario() {
     NAME="$1"; WANT="$2"; shift 2
     rm -rf "$TMP/out" "$TMP/state"
     ZT_MOCK="$NAME" ZT_STATE="$TMP/state" ZT_OUT="$TMP/out" PATH="$TMP/bin:$PATH" \
+        ZT_SRC_HOME=1111111111111111 ZT_SRC_DROP=2222222222222222 \
         "$SH" "$ROOT/tests/device/run.sh" all > "$TMP/log" 2>&1
     GOT=$?
     [ "$GOT" = 0 ] || GOT=1
@@ -33,7 +34,7 @@ scenario() {
 }
 
 echo "== autotest skryptow testowych ($SH)"
-scenario ok 0 "PASS|smoke|proces kropli dziala" "PASS|settings|LanguageActivity jest na wierzchu" "PASS|settings|strony nie zglosily bledow" \
+scenario ok 0 "PASS|smoke|proces kropli dziala" "PASS|smoke|ZetaHome: na telefonie jest kod z repo" "PASS|smoke|ZetaDrop: na telefonie jest kod z repo" "PASS|settings|LanguageActivity jest na wierzchu" "PASS|settings|strony nie zglosily bledow" \
     "PASS|home|pod szuflada nie widac karty z ekranu glownego" "PASS|home|Enter otwiera pierwsze trafienie (Ustawienia)" \
     "PASS|home|styl ikon glass: ekran przebudowany" "PASS|home|nieznany styl ikon jest odrzucany" "PASS|home|Home wraca na pierwsza strone" \
     "PASS|home|dock wlaczony" "PASS|home|dock wraca do stanu sprzed testu" \
@@ -44,8 +45,15 @@ scenario noblur 0 "WARN|smoke|blur systemu wlaczony w buildzie"
 scenario nodrop 1 "FAIL|smoke|proces kropli dziala" "FAIL|smoke|okno kropli jest na ekranie"
 scenario nolistener 1 "FAIL|smoke|nasluch powiadomien wlaczony" "FAIL|smoke|nasluch powiadomien podlaczony"
 scenario nothome 1 "FAIL|smoke|ZetaHome jest domyslnym ekranem glownym"
+scenario nohomeactivity 1 "FAIL|smoke|ekran glowny odpowiada" "FAIL|home|ekran glowny odpowiada"
+scenario slowdrop 0 "PASS|smoke|proces kropli dziala"
+scenario actoff 0 "INFO|drop|zmiana glosnosci pokazuje poziom w kropli"
+scenario dnd 0 "INFO|drop|powiadomienie pojawia sie w kropli"
+scenario dropoff 0 "INFO|drop|kropla"
+scenario cardup 0 "PASS|drop|pociagniecie kropli otwiera szybkie ustawienia" "PASS|drop|kafel Latarka przelacza latarke"
 scenario noglass 1 "FAIL|smoke|szklo ma rozmyta tapete"
-scenario oldhome 1 "FAIL|smoke|ekran glowny odpowiada"
+scenario oldhome 1 "FAIL|smoke|ekran glowny odpowiada" "FAIL|home|ekran glowny odpowiada"
+scenario oldcode 1 "FAIL|smoke|ZetaHome: na telefonie jest kod z repo" "FAIL|smoke|ZetaDrop: na telefonie jest kod z repo"
 scenario crash 1 "FAIL|smoke|brak crashy zetaOS i SystemUI" "FAIL|settings|brak crashy w czasie testu stron"
 scenario wrongpage 1 "FAIL|settings|BatteryActivity jest na wierzchu"
 scenario brokenlink 1 "FAIL|settings|SecurityActivity: linki prowadza do istniejacych stron"
@@ -64,4 +72,25 @@ scenario notorch 1 "FAIL|drop|kafel Latarka przelacza latarke"
 scenario qsnoback 1 "FAIL|drop|Wstecz zamyka szybkie ustawienia"
 scenario janky 1 "FAIL|perf|ekran glowny: zacinajace sie klatki" "FAIL|perf|szybkie ustawienia: zacinajace sie klatki"
 scenario monkeycrash 1 "FAIL|monkey|monkey: brak crashy" "FAIL|monkey|monkey: wszystkie zdarzenia wyslane"
+
+# tools/lib.sh pod WSL: starsze wslpath odmawia sciezki, ktora jeszcze nie istnieje.
+# Katalog na wyniki z telefonu wlasnie taki jest, a mimo to musi dac sie przetlumaczyc.
+mkdir -p "$TMP/wsl/bin" "$TMP/wsl/repo/out"
+cat > "$TMP/wsl/bin/wslpath" <<'WSL'
+#!/bin/sh
+# udaje stare wslpath: tlumaczy tylko to, co istnieje
+[ "$1" = -w ] || exit 1
+[ -e "$2" ] || { echo "wslpath: $2: No such file or directory" >&2; exit 1; }
+printf 'W:%s\n' "$(printf '%s' "$2" | tr / '\\')"
+WSL
+printf '#!/bin/sh\nexit 0\n' > "$TMP/wsl/bin/adb.exe"
+chmod +x "$TMP/wsl/bin/wslpath" "$TMP/wsl/bin/adb.exe"
+GOT="$(PATH="$TMP/wsl/bin:$PATH" ADB= "$SH" -c ". '$ROOT/tools/lib.sh'; apath '$TMP/wsl/repo/out/phone'" 2>&1)"
+WANT="W:$(printf '%s' "$TMP/wsl/repo/out" | tr / '\\')\\phone"
+if [ "$GOT" = "$WANT" ]; then echo "  PASS  sciezka na wyniki pod WSL (katalog jeszcze nie istnieje)"
+else echo "  FAIL  sciezka na wyniki pod WSL: jest '$GOT', ma byc '$WANT'"; BAD=1; fi
+GOT="$(PATH="$TMP/wsl/bin:$PATH" ADB= "$SH" -c ". '$ROOT/tools/lib.sh'; apath '$TMP/wsl/repo/out'" 2>&1)"
+WANT="W:$(printf '%s' "$TMP/wsl/repo/out" | tr / '\\')"
+if [ "$GOT" = "$WANT" ]; then echo "  PASS  sciezka istniejacego pliku pod WSL"
+else echo "  FAIL  sciezka istniejacego pliku pod WSL: jest '$GOT', ma byc '$WANT'"; BAD=1; fi
 exit $BAD

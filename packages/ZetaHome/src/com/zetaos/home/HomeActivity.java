@@ -76,9 +76,10 @@ public class HomeActivity extends Activity {
     private final java.util.LinkedHashMap<String, Slot> slotById = new java.util.LinkedHashMap<>();
     private GridLayout firstGrid;
     LinearLayout dockBar;
-    private FrameLayout folderScrim;   // the open folder card, if any
+    FrameLayout folderScrim;           // the open folder card, if any
     private View menuCell;             // the icon whose menu is open: moving the finger drags it
     private boolean dragging;
+    int dragStarts; // how many times an icon asked the system for a drag (for the tests)
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     LinearLayout card;
     FrameLayout drawer;
@@ -440,6 +441,18 @@ public class HomeActivity extends Activity {
         });
     }
 
+    /**
+     * The icon whose menu just opened can be picked up by moving the finger. Until the
+     * finger lifts no parent may take the touch away: the pager would read a sideways
+     * move as a page swipe and the icon would never see it.
+     */
+    private void holdForDrag(View cell) {
+        menuCell = menu == null ? null : cell;
+        if (menuCell != null && cell.getParent() != null) {
+            cell.getParent().requestDisallowInterceptTouchEvent(true);
+        }
+    }
+
     private void closeMenu(boolean animate) {
         menuCell = null;
         if (menu == null) return;
@@ -494,7 +507,7 @@ public class HomeActivity extends Activity {
                     new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)))).destructive());
         }
         showMenu(restRect(iconOf(cell)), e);
-        menuCell = onHome ? cell : null;
+        holdForDrag(onHome ? cell : null);
         addShortcuts(menu, pkg);
         return true;
     }
@@ -559,7 +572,7 @@ public class HomeActivity extends Activity {
         e.add(new GlassMenu.Entry(L.t("Usuń z ekranu głównego", "Remove from home"),
                 () -> removeFromHome(ci.page, ci.index)));
         showMenu(restRect(iconOf(cell)), e);
-        menuCell = cell;
+        holdForDrag(cell);
         return true;
     }
 
@@ -625,6 +638,7 @@ public class HomeActivity extends Activity {
             version = pi.versionName + "/" + pi.getLongVersionCode();
         } catch (PackageManager.NameNotFoundException ignored) { }
         z(w, prefix, "version", version);
+        z(w, prefix, "src", Ui.srcHash(this));
         z(w, prefix, "resumed", resumed);
         z(w, prefix, "focus", hasWindowFocus());
         z(w, prefix, "locale", Locale.getDefault().toLanguageTag());
@@ -1374,7 +1388,7 @@ public class HomeActivity extends Activity {
             }
         }));
         showMenu(restRect(iconOf(cell)), e);
-        menuCell = cell;
+        holdForDrag(cell);
         return true;
     }
 
@@ -1448,8 +1462,15 @@ public class HomeActivity extends Activity {
             lp.topMargin = grid.getChildCount() >= 3 ? Ui.u(18) : 0;
             grid.addView(cell, lp);
         }
-        box.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // A big folder scrolls inside the card instead of running off the screen.
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.addView(grid, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(Ui.u(334), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        blp.topMargin = insetTop + Ui.u(24);
+        blp.bottomMargin = insetBottom + Ui.u(24);
         folderScrim.addView(box, blp);
         root.addView(folderScrim, match());
         folderScrim.setAlpha(0f);
@@ -1491,6 +1512,7 @@ public class HomeActivity extends Activity {
         if (dragging || !(cell.getTag() instanceof CellInfo) || folderScrim != null) return;
         CellInfo ci = (CellInfo) cell.getTag();
         closeMenu(false);
+        dragStarts++;
         if (cell.startDragAndDrop(null, new View.DragShadowBuilder(iconOf(cell)),
                 new DragInfo(ci.page, ci.index), View.DRAG_FLAG_OPAQUE)) {
             dragging = true;
@@ -1667,7 +1689,11 @@ public class HomeActivity extends Activity {
 
     /** An app was uninstalled: its icons leave the home screen for good. */
     private void forgetPackage(String pkg) {
-        if (pkg != null && layout.removePackage(pkg)) saveLayout();
+        if (pkg == null || !layout.removePackage(pkg)) return;
+        saveLayout();
+        // At once, not when the app list has been read again: an open folder card or menu
+        // would point at the wrong icon in between.
+        if (pager != null) rebuildPages();
     }
 
     private void fillDrawer(String query) {

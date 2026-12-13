@@ -8,8 +8,15 @@ fi
 case "$ADB" in *.exe) ADB_WIN=1 ;; *) ADB_WIN=0 ;; esac
 
 # Sciezka pliku w formie, ktora rozumie wybrane adb.
+# Starsze wslpath nie tlumaczy sciezki, ktora jeszcze nie istnieje (np. katalog na wyniki),
+# wiec wtedy tlumaczymy istniejacy katalog nadrzedny i doklejamy nazwe.
 apath() {
-    if [ "$ADB_WIN" = 1 ] && command -v wslpath >/dev/null 2>&1; then wslpath -w "$1"; else printf '%s\n' "$1"; fi
+    if [ "$ADB_WIN" = 1 ] && command -v wslpath >/dev/null 2>&1; then
+        if [ -e "$1" ]; then wslpath -w "$1"
+        else printf '%s\\%s\n' "$(wslpath -w "$(dirname "$1")")" "$(basename "$1")"; fi
+    else
+        printf '%s\n' "$1"
+    fi
 }
 
 # adb bez znakow CR, ktore dokleja adb.exe.

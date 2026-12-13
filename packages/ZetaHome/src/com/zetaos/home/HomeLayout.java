@@ -80,6 +80,10 @@ final class HomeLayout {
         for (int i = l.dock.size() - 1; i >= 0; i--) {
             if (l.dock.get(i).isFolder()) l.first.add(l.dock.remove(i)); // the dock holds apps only
         }
+        if (!l.dockOn && !l.dock.isEmpty()) { // a dock that is off is not on screen: nothing may hide in it
+            l.first.addAll(0, l.dock);
+            l.dock.clear();
+        }
         if (dockOn && dockJson == null) { // switched on from outside before it was ever filled
             l.dockOn = false;
             l.setDock(true);
@@ -253,6 +257,7 @@ final class HomeLayout {
         if (tc == pages.size() + 1) pages.add(new ArrayList<>());
         List<Item> target = container(tc);
         if (target == null) return false;
+        if (tc == DOCK && !dockOn) return false; // not on screen: the icon would vanish
         if (tc == DOCK && fc != DOCK && dock.size() >= DOCK_SIZE) { prune(); return false; }
         if (tc == DOCK && from.get(fi).isFolder()) { prune(); return false; } // the dock holds apps only
         Item it = from.remove(fi);

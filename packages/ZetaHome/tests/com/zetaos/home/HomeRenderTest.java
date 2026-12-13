@@ -18,7 +18,11 @@ import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
 import android.os.Process;
+import android.os.SystemClock;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -330,6 +334,65 @@ public class HomeRenderTest {
         assertNull(a.menu);
     }
 
+    private static void touch(HomeActivity a, long down, int action, float x, float y) {
+        MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+        e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        a.dispatchTouchEvent(e);
+        e.recycle();
+    }
+
+    /**
+     * The whole way a finger goes: hold an icon until its menu opens, then move sideways.
+     * With a second page the pager used to take that move for a page swipe, so the icon
+     * never came along and the page slid away under the menu.
+     */
+    @Test
+    public void holdingAnIconAndMovingSidewaysPicksItUp() {
+        prefs("pages", "[[\"" + CALC + "\"]]"); // a second page, so the pager can scroll
+        HomeActivity a = start();
+        assertEquals(2, a.pager.getChildCount());
+        View icon = cell(a, "Clock");
+        int[] l = onScreen(icon);
+        float x = l[0] + icon.getWidth() / 2f, y = l[1] + icon.getHeight() / 2f;
+        long down = SystemClock.uptimeMillis();
+        touch(a, down, MotionEvent.ACTION_DOWN, x, y);
+        Shot.advance(800);
+        assertNotNull("holding an icon opens its menu", a.menu);
+        int slop = ViewConfiguration.get(a).getScaledTouchSlop();
+        for (int i = 1; i <= 6; i++) {
+            Shot.advance(16);
+            touch(a, down, MotionEvent.ACTION_MOVE, x - i * slop, y);
+        }
+        assertEquals("the icon asks the system to drag it", 1, a.dragStarts);
+        assertEquals("the page stays where it is", 0, a.pager.getScrollX());
+        assertNull("the menu makes way for the drag", a.menu);
+        touch(a, down, MotionEvent.ACTION_UP, x - 6 * slop, y);
+        Shot.settle();
+    }
+
+    /** Without a menu open the same move is still a page swipe. */
+    @Test
+    public void aPlainSidewaysMoveStillTurnsThePage() {
+        prefs("pages", "[[\"" + CALC + "\"]]");
+        HomeActivity a = start();
+        View icon = cell(a, "Clock");
+        int[] l = onScreen(icon);
+        float x = l[0] + icon.getWidth() / 2f, y = l[1] + icon.getHeight() / 2f;
+        long down = SystemClock.uptimeMillis();
+        touch(a, down, MotionEvent.ACTION_DOWN, x, y);
+        int step = a.root.getWidth() / 12;
+        for (int i = 1; i <= 8; i++) {
+            Shot.advance(16);
+            touch(a, down, MotionEvent.ACTION_MOVE, x - i * step, y);
+        }
+        assertTrue("the page follows the finger, scrollX=" + a.pager.getScrollX(), a.pager.getScrollX() > step);
+        assertEquals(0, a.dragStarts);
+        touch(a, down, MotionEvent.ACTION_UP, x - 8 * step, y);
+        Shot.advance(600);
+        assertEquals("letting go past the middle lands on the second page", 1, a.pager.page());
+        assertNull("a swipe opens no menu", a.menu);
+    }
+
     @Test
     public void dockFoldersAndDragging() {
         String contacts = "com.android.contacts/com.android.contacts.Main";
@@ -411,7 +474,75 @@ public class HomeRenderTest {
     }
 
     @Test
-    public void dumpTellsTheTestsWhatIsOnScreen() {
+    public void aBigFolderScrollsInsideItsCard() {
+        // 32 apps: eleven rows of three, more than the screen is tall.
+        String[][] more = new String[14][];
+        for (int i = 0; i < more.length; i++) more[i] = new String[] {"com.example.app" + i, "App " + i};
+        FakeApps.install(more);
+        StringBuilder items = new StringBuilder();
+        int count = 0;
+        for (String[][] set : new String[][][] {FakeApps.LINEAGE, more}) {
+            for (String[] one : set) {
+                if (count++ > 0) items.append(',');
+                items.append('"').append(one[0]).append('/').append(one[0]).append(".Main\"");
+            }
+        }
+        prefs("pages", "[[{\"folder\":\"Wszystko\",\"items\":[" + items + "]}]]");
+        HomeActivity a = start();
+        assertEquals(count, a.layout.pages.get(0).get(0).items.size());
+        a.pager.goTo(1, false);
+        a.openFolder(1, 0);
+        Shot.advance(400);
+        Shot.settle();
+        Shot.save(Shot.render(a, wall), "folder_big");
+        ViewGroup box = (ViewGroup) a.folderScrim.getChildAt(0);
+        int[] at = onScreen(box);
+        assertTrue("the card starts on the screen, top=" + at[1], at[1] > 0);
+        assertTrue("the card ends on the screen, bottom=" + (at[1] + box.getHeight()),
+                at[1] + box.getHeight() < a.root.getHeight());
+        android.widget.ScrollView scroll = (android.widget.ScrollView) box.getChildAt(1);
+        View grid = scroll.getChildAt(0);
+        assertEquals("every app has its cell", count, ((ViewGroup) grid).getChildCount());
+        assertTrue("the rows that do not fit are reached by scrolling: grid " + grid.getHeight()
+                + ", window " + scroll.getHeight(), grid.getHeight() > scroll.getHeight());
+        a.onBackPressed();
+        Shot.advance(400);
+        Shot.settle();
+
+        // A small folder is not stretched: its card is only as tall as its one row.
+        prefs("pages", "[[{\"folder\":\"Dwie\",\"items\":[\"" + CALC + "\",\"" + NOTES + "\"]}]]");
+        HomeActivity b = start();
+        b.pager.goTo(1, false);
+        b.openFolder(1, 0);
+        Shot.advance(400);
+        Shot.settle();
+        ViewGroup small = (ViewGroup) b.folderScrim.getChildAt(0);
+        assertTrue("small card height " + small.getHeight(), small.getHeight() < b.root.getHeight() / 3);
+        android.widget.ScrollView s2 = (android.widget.ScrollView) small.getChildAt(1);
+        assertEquals("nothing to scroll", s2.getChildAt(0).getHeight(), s2.getHeight());
+    }
+
+    @Test
+    public void uninstallingAnAppClosesTheFolderItWasIn() {
+        prefs("pages", "[[{\"folder\":\"Dwie\",\"items\":[\"" + CALC + "\",\"" + NOTES + "\"]}]]");
+        HomeActivity a = start();
+        a.pager.goTo(1, false);
+        a.openFolder(1, 0);
+        Shot.advance(400);
+        assertTrue(a.folderOpen());
+        // No settle here: the icons must be right before the app list has been read again.
+        app.sendBroadcast(new Intent(Intent.ACTION_PACKAGE_REMOVED,
+                android.net.Uri.fromParts("package", "com.android.calculator2", null)));
+        org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertFalse("the card that showed the app is gone", a.folderOpen());
+        assertFalse(a.layout.contains(CALC));
+        assertEquals("a folder of one is that app again", NOTES, a.layout.pages.get(0).get(0).key);
+        assertNotNull("and its icon is on the page", cell(a, "Notatki"));
+        Shot.settle();
+    }
+
+    @Test
+    public void dumpTellsTheTestsWhatIsOnScreen() throws Exception {
         HomeActivity a = start();
         StringWriter sw = new StringWriter();
         a.dump("", null, new PrintWriter(sw, true), new String[] {"--zeta"});
@@ -421,6 +552,12 @@ public class HomeRenderTest {
         assertTrue(d, d.contains("zeta.home.visible=true"));
         assertTrue(d, d.contains("zeta.icons=drop"));
         assertTrue(d, d.contains("zeta.cell.4=Clock|"));
+        // The fingerprint the phone tests compare with the repository: the app must report
+        // the one tools/build_apk.sh wrote for these sources.
+        String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                System.getProperty("zt.root"), "packages/ZetaHome/assets/zeta_src.txt"))).trim();
+        assertEquals(16, src.length());
+        assertTrue(d, d.contains("zeta.src=" + src + "\n"));
         a.openDrawer(false);
         Shot.advance(600);
         sw = new StringWriter();

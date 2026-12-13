@@ -5,6 +5,8 @@ Kazda pilnuje bledu, ktory juz raz sie zdarzyl albo kosztowalby pelny build:
 - dwie kopie Glass.java musza byc takie same,
 - aplikacja uprzywilejowana nie moze prosic o uprawnienie spoza bialej listy (petla startu),
 - numery wersji: manifest parzysty, APK w prebuilt o 1 nizszy, obie aplikacje rowno,
+- APK w prebuilt musi byc zbudowany z obecnych zrodel, a zmiana zrodel musi podbic wersje
+  (inaczej telefon dostaje stary kod albo instalacja nic nie zmienia),
 - pliki XML overlayow i manifestow musza sie parsowac,
 - skrypty .ps1 tylko w ASCII (PowerShell 5.1 czyta je w kodowaniu Windows),
 - skrypty .sh z koncami linii LF.
@@ -73,6 +75,36 @@ if os.path.exists(aapt2):
 else:
     print('  SKIP  wersja APK w prebuilt (brak tools/.cache, uruchom tools/setup.sh)')
 
+# 3b. Odcisk zrodel: plik w assets, APK w prebuilt i zrodla musza mowic to samo.
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import zipfile
+from srchash import srchash, NAME as SRC_NAME
+
+def git_head(rel):
+    r = subprocess.run(['git', '-C', ROOT, 'show', 'HEAD:' + rel], capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+for app in ('ZetaHome', 'ZetaDrop'):
+    want = srchash(os.path.join(ROOT, 'packages', app))
+    rel = 'packages/%s/assets/%s' % (app, SRC_NAME)
+    have = read(rel).strip() if os.path.exists(os.path.join(ROOT, rel)) else ''
+    check('%s: odcisk zrodel w assets jest aktualny' % app, have == want, 'uruchom tools/build_apk.sh all')
+    try:
+        with zipfile.ZipFile(os.path.join(ROOT, 'prebuilt', app + '.apk')) as z:
+            inapk = z.read('assets/' + SRC_NAME).decode('ascii', 'replace').strip()
+    except (KeyError, OSError, zipfile.BadZipFile):
+        inapk = ''
+    check('prebuilt/%s.apk jest zbudowany z obecnych zrodel' % app, inapk == want,
+          'uruchom tools/build_apk.sh all')
+    # Zrodla inne niz w ostatnim commicie: numer wersji musi byc wyzszy, bo telefon z poprzednia
+    # wersja z ROM-u odrzuci APK o tym samym numerze, a instalacja powie tylko "pomijam".
+    old_hash, old_manifest = git_head(rel), git_head('packages/%s/AndroidManifest.xml' % app)
+    if old_hash is not None and old_manifest is not None and old_hash.strip() != want:
+        m = re.search(r'android:versionCode="(\d+)"', old_manifest)
+        old_code = int(m.group(1)) if m else -1
+        check('%s: zrodla zmienione od ostatniego commita, wiec versionCode jest wyzszy (%d -> %d)'
+              % (app, old_code, codes[app]), codes[app] > old_code, 'podbij versionCode o 2 w obu manifestach')
+
 # 4. XML: overlaye, manifesty, zasoby
 broken = []
 for top in ('overlay', 'overlays', 'packages', 'permissions', 'fonts'):
@@ -99,6 +131,21 @@ for top in ('tools', 'tests'):
             if f.endswith('.sh') and b'\r' in data:
                 crlf.append(os.path.relpath(p, ROOT))
 check('skrypty .ps1 sa w czystym ASCII', not nonascii, ', '.join(nonascii))
+# Windows PowerShell 5.1 gubi podwojne cudzyslowy w argumentach programow: komenda dla telefonu
+# rozpada sie wtedy na potok i skrypt wisi. W liniach z adb wolno uzywac tylko pojedynczych.
+quoted = []
+for top in ('tools', 'tests'):
+    for dirpath, dirs, files in os.walk(os.path.join(ROOT, top)):
+        dirs[:] = [d for d in dirs if d not in ('.cache', 'out')]
+        for f in files:
+            if not f.endswith('.ps1'):
+                continue
+            rel = os.path.relpath(os.path.join(dirpath, f), ROOT)
+            for n, line in enumerate(read(rel).splitlines(), 1):
+                code = line.split('#', 1)[0]
+                if re.search(r'&\s*adb\b', code) and ('""' in code or '`"' in code or '\\"' in code):
+                    quoted.append('%s:%d' % (rel, n))
+check('skrypty .ps1 nie daja adb podwojnych cudzyslowow', not quoted, ', '.join(quoted))
 check('skrypty .sh maja konce linii LF', not crlf, ', '.join(crlf))
 
 # 6. Nic prywatnego w repo: numery IMEI i seryjne nie maja prawa sie tu znalezc

@@ -97,6 +97,11 @@ ma numer o 1 niższy. Dzięki temu APK z adb wchodzi na starszy ROM, a nowy ROM 
 zawsze wygrywa z kopią zainstalowaną przez adb. Przy każdej zmianie aplikacji podnieś numer
 w obu manifestach o 2.
 
+`build_apk.sh` zapisuje też odcisk źródeł w `packages/<Nazwa>/assets/zeta_src.txt`. Trafia on
+do APK i do ROM-u, a aplikacja podaje go w `dumpsys` (`zeta.src`). Smoke test porównuje go z repo
+i mówi wprost, kiedy na telefonie jest inny kod niż ten, który testujesz. `tests/check.sh` nie
+przejdzie, jeśli zmienisz źródła i nie przebudujesz APK albo nie podniesiesz numeru wersji.
+
 ## Testy
 
 Bez telefonu (logika, render prawdziwych ekranów do PNG, autotest skryptów):

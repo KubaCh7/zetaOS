@@ -9,7 +9,10 @@ need_phone || exit 1
 DEV=/data/local/tmp/zt
 adbq shell "rm -rf $DEV; mkdir -p $DEV/out" > /dev/null
 for f in "$D"/device/*.sh; do "$ADB" push "$(apath "$f")" "$DEV/" > /dev/null 2>&1; done
-"$ADB" shell "sh $DEV/run.sh $*" | tr -d '\r'
+# Odciski zrodel z repo: smoke porownuje je z tym, co podaja aplikacje na telefonie.
+SRC_HOME="$(head -1 "$ROOT/packages/ZetaHome/assets/zeta_src.txt" 2>/dev/null | tr -cd '0-9a-f')"
+SRC_DROP="$(head -1 "$ROOT/packages/ZetaDrop/assets/zeta_src.txt" 2>/dev/null | tr -cd '0-9a-f')"
+"$ADB" shell "ZT_SRC_HOME=$SRC_HOME ZT_SRC_DROP=$SRC_DROP sh $DEV/run.sh $*" | tr -d '\r'
 RC="$("$ADB" shell "grep -c '^FAIL|' $DEV/out/results.txt" 2>/dev/null | tr -d '\r')"
 rm -rf "$ROOT/tests/out/phone"
 mkdir -p "$ROOT/tests/out"

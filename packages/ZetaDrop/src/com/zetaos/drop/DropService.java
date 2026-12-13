@@ -409,11 +409,9 @@ public class DropService extends Service
         }
         // On the lock screen the drop follows the user's lock screen privacy settings,
         // including the choice made for this app's notification channel.
-        int override = -1000;
-        try {
-            override = (Integer) r.getClass().getMethod("getVisibilityOverride").invoke(r);
-        } catch (ReflectiveOperationException | RuntimeException ignored) { }
-        int rule = lockRule(n.visibility, override);
+        // The channel's own lock screen choice; without a ranking, the careful answer.
+        android.app.NotificationChannel ch = r.getChannel();
+        int rule = lockRule(n.visibility, ch == null ? Notification.VISIBILITY_PRIVATE : ch.getLockscreenVisibility());
         if (rule == 2) return;
         boolean redact = rule == 1;
 
@@ -655,13 +653,31 @@ public class DropService extends Service
     private int lockRule(int visibility, int override) {
         android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
         if (km == null || !km.isKeyguardLocked()) return 0;
+        boolean secure = km.isKeyguardSecure();
         android.content.ContentResolver cr = getContentResolver();
-        boolean show = android.provider.Settings.Secure.getInt(cr, "lock_screen_show_notifications", 1) != 0;
-        boolean all = android.provider.Settings.Secure.getInt(cr, "lock_screen_allow_private_notifications", 1) != 0;
+        // The same defaults as SystemUI: on a secure lock screen a missing setting hides.
+        boolean show = android.provider.Settings.Secure.getInt(cr, "lock_screen_show_notifications", secure ? 0 : 1) != 0;
+        boolean all = android.provider.Settings.Secure.getInt(cr, "lock_screen_allow_private_notifications", 0) != 0;
+        try {
+            android.app.admin.DevicePolicyManager dpm = getSystemService(android.app.admin.DevicePolicyManager.class);
+            int limits = dpm == null ? 0 : dpm.getKeyguardDisabledFeatures(null);
+            if ((limits & android.app.admin.DevicePolicyManager.KEYGUARD_DISABLE_SECURE_NOTIFICATIONS) != 0) show = false;
+            if ((limits & android.app.admin.DevicePolicyManager.KEYGUARD_DISABLE_UNREDACTED_NOTIFICATIONS) != 0) all = false;
+        } catch (RuntimeException ignored) { }
+        return lockRule(true, secure, show, all, visibility, override);
+    }
+
+    /**
+     * The rule itself, as SystemUI applies it (NotificationLockscreenUserManagerImpl):
+     * showing: the lock screen is up; secure: it needs a PIN, pattern or password;
+     * show: "notifications on the lock screen" is on; allPrivate: "show sensitive content" is on.
+     */
+    static int lockRule(boolean showing, boolean secure, boolean show, boolean allPrivate, int visibility, int override) {
+        if (!showing) return 0;
         if (!show || visibility == Notification.VISIBILITY_SECRET || override == Notification.VISIBILITY_SECRET) return 2;
-        if (!km.isKeyguardSecure()) return 0;
+        if (!secure) return 0; // a swipe lock screen hides nothing but what is switched off above
         if (override == Notification.VISIBILITY_PRIVATE) return 1;
-        return !all && visibility != Notification.VISIBILITY_PUBLIC ? 1 : 0;
+        return !allPrivate && visibility != Notification.VISIBILITY_PUBLIC ? 1 : 0;
     }
 
     /** True while the card on screen shows names or text that the lock screen may have to hide. */
@@ -760,7 +776,16 @@ public class DropService extends Service
         }
         android.content.ContentResolver cr = getContentResolver();
         w.println("zeta.now=" + SystemClock.uptimeMillis());
+        w.println("zeta.src=" + Ui.srcHash(this));
         w.println("zeta.enabled=" + Prefs.enabled(prefs));
+        // What the user switched off in the drop's settings, so a test does not call it broken.
+        StringBuilder off = new StringBuilder();
+        String[][] acts = {{Prefs.ACT_VOLUME, "volume"}, {Prefs.ACT_CHARGE, "charge"}, {Prefs.ACT_LOW, "low"},
+                {Prefs.ACT_NOTIFICATION, "notification"}, {Prefs.ACT_CALL, "call"}, {Prefs.ACT_TIMER, "timer"},
+                {Prefs.ACT_MUSIC, "music"}, {Prefs.ACT_UNLOCK, "unlock"}};
+        for (String[] a : acts) if (!Prefs.act(prefs, a[0])) off.append(a[1]).append(',');
+        if (!prefs.getBoolean(Prefs.QS, true)) off.append("qs,");
+        w.println("zeta.off=" + off);
         w.println("zeta.kind=" + lastKind);
         w.println("zeta.touchable=" + touchable);
         w.println("zeta.win.drop=" + (view != null && view.isAttachedToWindow()));

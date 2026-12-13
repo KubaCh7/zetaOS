@@ -29,10 +29,16 @@ build() {
     VC=$(sed -n 's/.*android:versionCode="\([0-9][0-9]*\)".*/\1/p' "$APP/AndroidManifest.xml" | head -1)
     [ -n "$VC" ] && [ $((VC % 2)) -eq 0 ] || { echo "$N: versionCode w manifescie musi byc parzysty (jest: $VC)"; exit 1; }
     rm -rf "$O"; mkdir -p "$O/gen" "$O/classes"
+    # Odcisk zrodel: plik w assets trafia do APK i do ROM-u, aplikacja podaje go w dumpsys.
+    SH="$(python3 -I "$D/srchash.py" "$APP")"
+    [ -n "$SH" ] || { echo "$N: nie policzylem odcisku zrodel"; exit 1; }
+    mkdir -p "$APP/assets"
+    [ "$(cat "$APP/assets/zeta_src.txt" 2>/dev/null)" = "$SH" ] || printf '%s\n' "$SH" > "$APP/assets/zeta_src.txt"
     "$BT/aapt2" compile --dir "$APP/res" -o "$O/res.zip"
     "$BT/aapt2" link -I "$JAR" --manifest "$APP/AndroidManifest.xml" \
         --min-sdk-version 30 --target-sdk-version 30 \
         --version-code $((VC - 1)) --replace-version \
+        -A "$APP/assets" \
         --java "$O/gen" -o "$O/base.apk" "$O/res.zip"
     find "$APP/src" "$O/gen" -name '*.java' > "$O/sources.txt"
     if ! javac -nowarn -Xlint:none -source 8 -target 8 \
@@ -55,7 +61,7 @@ build() {
     else
         mkdir -p "$ROOT/prebuilt"
         cp "$O/$N.apk" "$ROOT/prebuilt/$N.apk"
-        echo "$N: prebuilt/$N.apk (versionCode $((VC - 1)), ROM $VC)"
+        echo "$N: prebuilt/$N.apk (versionCode $((VC - 1)), ROM $VC, odcisk $SH)"
     fi
 }
 

@@ -31,17 +31,29 @@ getprop)
     esac ;;
 cmd)
     case "$*" in
-        "role get-role-holders android.app.role.HOME")
-            if [ "$S" = nothome ]; then echo com.android.launcher3; else echo com.zetaos.home; fi ;;
-        "notification post "*) [ "$S" = nonotif ] || event NOTIFICATION ;;
+        "role "*)   # Android 11 zna tylko add-role-holder, remove-role-holder i clear-role-holders
+            echo "Unknown command: $2" ;;
+        "package resolve-activity --components "*android.intent.category.HOME*)
+            if [ "$S" = nothome ]; then echo "com.android.launcher3/.lineage.LineageLauncher"; else echo "com.zetaos.home/.HomeActivity"; fi ;;
+        "notification post "*)
+            # w trybie Nie przeszkadzac kropla milczy; w scenariuszu cardup karta wisi dluzej
+            if [ "$S" != nonotif ] && [ "$S" != dnd ]; then event NOTIFICATION; [ "$S" = cardup ] && put cardleft 6; fi ;;
+        "statusbar collapse") put shade false ;;
     esac ;;
-pidof) [ "$S" = nodrop ] || echo 4321 ;;
+pidof)
+    [ "$S" = nodrop ] && exit 0
+    if [ "$S" = slowdrop ]; then   # tuz po instalacji: proces pojawia sie po chwili
+        PN="$(get pidn 0)"; put pidn $(( PN + 1 ))
+        [ "$PN" -ge 3 ] || exit 0
+    fi
+    echo 4321 ;;
 settings)
     case "$*" in
         "get secure enabled_notification_listeners")
             if [ "$S" = nolistener ]; then echo null; else echo "com.zetaos.drop/com.zetaos.drop.NotifListener"; fi ;;
         "get secure enabled_accessibility_services") echo "com.zetaos.drop/com.zetaos.drop.VolumeKeys" ;;
         "get secure navigation_mode") echo 2 ;;
+        "get global zen_mode") if [ "$S" = dnd ]; then echo 1; else echo 0; fi ;;
     esac ;;
 logcat)
     case "$*" in
@@ -85,7 +97,7 @@ input)
         if [ "$(get drawer false)" = true ] && [ "$(get shown 0)" != 0 ]; then
             put top com.zetaos.drop/.SystemSettingsActivity; put drawer false; put homevis true
         fi ;;
-    "keyevent KEYCODE_VOLUME_UP") [ "$S" = novolume ] || event VOLUME ;;
+    "keyevent KEYCODE_VOLUME_UP") [ "$S" = novolume ] || [ "$S" = actoff ] || event VOLUME ;;
     "keyevent KEYCODE_APP_SWITCH") put top com.android.launcher3/com.android.quickstep.RecentsActivity ;;
     "text "*)
         if [ "$(get drawer false)" = true ] && [ "$S" != nosearch ]; then
@@ -102,8 +114,11 @@ input)
                 if [ "$(get top "")" = com.zetaos.home/.HomeActivity ] && [ "$S" != nodrawer ]; then
                     put drawer true; put homevis false; put shown 18
                 fi
-            elif [ "$Y1" -lt 100 ]; then
-                [ "$S" = noqs ] || put qs true
+            elif [ "$Y1" -lt 30 ] && [ "$X1" -ge 4 ] && [ "$X1" -lt 12 ]; then
+                # karta jeszcze na ekranie: uchwyt nie dziala, dotyk bierze okno kropli
+                if [ "$S" != noqs ] && [ "$(get cardleft 0)" = 0 ]; then put qs true; fi
+            elif [ "$Y1" -lt 30 ]; then
+                put shade true   # obok kropli otwiera sie panel Androida
             fi
         elif [ "$(get pages 2)" -gt 1 ]; then
             if [ "$X2" -lt "$X1" ]; then put page 1; else put page 0; fi
@@ -150,10 +165,22 @@ dumpsys)
         if [ "$S" = locked ]; then echo "  mKeyguardShowing=true"; else echo "  mKeyguardShowing=false"; fi
         echo "    mResumedActivity: ActivityRecord{1a2b3c4 u0 $(get top com.zetaos.home/.HomeActivity) t12}" ;;
     "activity com.zetaos.home/.HomeActivity")
-        [ "$S" = oldhome ] && exit 0
+        if [ "$S" = nohomeactivity ]; then   # tak odpowiada Android, gdy aktywnosc nie jest uruchomiona
+            echo "Bad activity command, or no activities match: com.zetaos.home/.HomeActivity"
+            echo "Use -h for help."
+            exit 0
+        fi
         echo "TASK 10089:com.zetaos.home id=3 userId=0"
         echo "  ACTIVITY com.zetaos.home/.HomeActivity 4f5e6d7 pid=2222"
+        if [ "$S" = oldhome ]; then          # stary ZetaHome bez hakow: zwykly zrzut aktywnosci
+            echo "    Local Activity 4f5e6d7 State:"
+            echo "      mResumed=true mStopped=false mFinished=false"
+            echo "    ViewRoot:"
+            echo "      mAdded=true mRemoved=false"
+            exit 0
+        fi
         echo "    zeta.version=1.0/101"
+        if [ "$S" = oldcode ]; then echo "    zeta.src=0000000000000000"; else echo "    zeta.src=${ZT_SRC_HOME:-}"; fi
         if [ "$(get top "")" = com.zetaos.home/.HomeActivity ]; then echo "    zeta.resumed=true"; else echo "    zeta.resumed=false"; fi
         echo "    zeta.locale=en-US"
         echo "    zeta.icons=$(get icons drop)"
@@ -176,7 +203,14 @@ dumpsys)
         esac
         echo "SERVICE com.zetaos.drop/.DropService 9a8b7c6 pid=4321"
         echo "  Client:"
+        echo "    zeta.enabled=$(if [ "$S" = dropoff ]; then echo false; else echo true; fi)"
+        echo "    zeta.off=$(if [ "$S" = actoff ]; then echo volume,; fi)"
         echo "    zeta.kind=$(get kind REST)"
+        # uchwyt kropli: przyjmuje dotyk dopiero, gdy zniknie karta (kazdy odczyt stanu to chwila czasu)
+        CL="$(get cardleft 0)"
+        echo "    zeta.grab.rect=4,0,12,30"
+        if [ "$CL" -gt 0 ]; then echo "    zeta.grab.touchable=false"; put cardleft $(( CL - 1 )); else echo "    zeta.grab.touchable=true"; fi
+        if [ "$S" = oldcode ]; then echo "    zeta.src=0000000000000000"; else echo "    zeta.src=${ZT_SRC_DROP:-}"; fi
         echo "    zeta.win.drop=true"
         echo "    zeta.qs.showing=$(get qs false)"
         if [ "$S" = nolistener ]; then echo "    zeta.listener.connected=false"; else echo "    zeta.listener.connected=true"; fi

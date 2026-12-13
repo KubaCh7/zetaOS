@@ -18,7 +18,12 @@ STATUS=0
 for N in ZetaHome ZetaDrop; do
     [ -z "$ONLY" ] || [ "$ONLY" = "$N" ] || continue
     [ -d "$ROOT/packages/$N/tests" ] || continue
-    NO_PREBUILT=1 sh "$ROOT/tools/build_apk.sh" "$N" > /dev/null
+    # A build that fails must say why: its output is shown, not thrown away.
+    if ! NO_PREBUILT=1 sh "$ROOT/tools/build_apk.sh" "$N" > "$C/build-$N.log" 2>&1; then
+        cat "$C/build-$N.log"
+        echo "== $N: aplikacja sie nie buduje, testy nie ruszyly"
+        exit 1
+    fi
     APP="$T/out/$N"; TC="$C/classes/$N"
     rm -rf "$TC"; mkdir -p "$TC/com/android/tools" "$OUT/$N"
     PKG="$(sed -n 's/.*package="\([^"]*\)".*/\1/p' "$ROOT/packages/$N/AndroidManifest.xml" | head -1)"
