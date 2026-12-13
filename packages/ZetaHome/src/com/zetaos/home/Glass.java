@@ -52,6 +52,7 @@ final class Glass {
     static Bitmap testWallpaper;
 
     private static volatile Bitmap blurred;   // real screen proportions, downscaled 8x
+    private static volatile Bitmap lite;      // lightly blurred, 1/4 scale: icon tiles keep the wallpaper's shapes
     private static volatile Bitmap paged;     // the same under a dark veil, opaque, for page backgrounds
     private static volatile int screenW, screenH;
     private static volatile long failedAt;
@@ -70,7 +71,7 @@ final class Glass {
      * live wallpaper): panels then fall back to a solid fill.
      */
     static synchronized Bitmap reload(Context c) {
-        Bitmap out = null, veiled = null;
+        Bitmap out = null, veiled = null, light = null;
         try {
             DisplayMetrics dm = new DisplayMetrics();
             Display d = c.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
@@ -89,6 +90,16 @@ final class Glass {
                 int dw = Math.round(iw * s), dh = Math.round(ih * s);
                 wp.setBounds((w - dw) / 2, (h - dh) / 2, (w - dw) / 2 + dw, (h - dh) / 2 + dh);
                 wp.draw(cv);
+                int lw = Math.max(1, sw / 4), lh = Math.max(1, sh / 4);
+                light = Bitmap.createBitmap(lw, lh, Bitmap.Config.ARGB_8888);
+                Canvas lc = new Canvas(light);
+                lc.drawColor(0xFF000000);
+                float ls = Math.max(lw / (float) iw, lh / (float) ih);
+                int ldw = Math.round(iw * ls), ldh = Math.round(ih * ls);
+                wp.setBounds((lw - ldw) / 2, (lh - ldh) / 2, (lw - ldw) / 2 + ldw, (lh - ldh) / 2 + ldh);
+                wp.draw(lc);
+                blur(light, 2);
+                light.setHasAlpha(false);
                 // Our small copy is all we keep: let WallpaperManager free the full-size bitmap.
                 if (testWallpaper == null) WallpaperManager.getInstance(c).forgetLoadedWallpaper();
                 blur(small, 6);
@@ -106,6 +117,7 @@ final class Glass {
         }
         if (out == null) failedAt = System.currentTimeMillis();
         paged = veiled;
+        lite = light;
         blurred = out;
         return out;
     }
@@ -391,6 +403,12 @@ final class Glass {
      */
     static final class Frost {
         private final Paint back = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        {
+            // backdrop-filter: saturate(1.3), as in the mockup
+            android.graphics.ColorMatrix sat = new android.graphics.ColorMatrix();
+            sat.setSaturation(1.3f);
+            back.setColorFilter(new android.graphics.ColorMatrixColorFilter(sat));
+        }
         private final Matrix m = new Matrix();
         private final int[] loc = new int[2];
         private BitmapShader shader;
@@ -399,7 +417,7 @@ final class Glass {
 
         /** False when there is no wallpaper to show: the caller draws its plain look. */
         boolean draw(Canvas c, Path shape, View host) {
-            Bitmap b = blurred;
+            Bitmap b = lite != null ? lite : blurred;
             if (b == null || host == null) return false;
             locate(host, loc);
             if (shaderOf != b) {
