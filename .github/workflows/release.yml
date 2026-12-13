@@ -1,0 +1,71 @@
+name: release
+
+on:
+  push:
+    branches: ['main', 'claude/**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # Commit z [skip release] w wiadomosci nie robi wydania.
+    if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Narzedzia do budowy APK
+        run: sh tools/setup.sh
+
+      - name: Biblioteki testow
+        run: sh tests/jvm/setup.sh
+
+      - name: Budowa APK
+        run: sh tools/build_apk.sh all
+
+      - name: Testy
+        run: sh tests/check.sh
+
+      - name: Wersja
+        id: ver
+        run: |
+          git fetch --tags --force
+          TAG="$(git tag --points-at HEAD --list 'v*' | sort -V | tail -1)"
+          if [ -z "$TAG" ]; then
+            LAST="$(git tag --list 'v*' | sort -V | tail -1)"
+            if [ -z "$LAST" ]; then
+              TAG=v0.1.0
+            else
+              V="${LAST#v}"
+              MAJ="${V%%.*}"; REST="${V#*.}"; MIN="${REST%%.*}"; PAT="${REST#*.}"
+              TAG="v$MAJ.$MIN.$((PAT + 1))"
+            fi
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Wydanie: $TAG"
+
+      - name: Wydanie z plikami APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Wydanie $TAG juz istnieje"; exit 0
+          fi
+          gh release create "$TAG" prebuilt/*.apk \
+            --target "$GITHUB_SHA" --title "zetaOS $TAG" \
+            --notes "APK zetaOS ($TAG), zbudowane z $GITHUB_SHA. Instalacja: tools/install.sh."
