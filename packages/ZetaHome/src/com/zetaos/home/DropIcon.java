@@ -37,6 +37,7 @@ final class DropIcon extends Drawable {
     }
 
     /** Gold tile: near-black, a little lighter at the top. */
+    static final int GLASS_FILM = 0x4D141418;
     static final int GOLD_TOP = 0xFF1F1F23, GOLD_BOTTOM = 0xFF0A0A0C, GOLD_GLYPH = 0xFFF2D18F;
 
     /** Tile over the wallpaper (home) and on the drawer sheet. */
@@ -77,7 +78,7 @@ final class DropIcon extends Drawable {
         this.bottom = bottom;
         this.full = !glyph && apple;
         frost = look == GLASS && tile == TILE_HOME ? new Glass.Frost() : null;
-        film.setColor(0x59000000);
+        film.setColor(0x14000000); // the smoke is the tile fill; this only calms bright spots
         fill.setDither(true);
         sheen.setDither(true);
         rim.setDither(true);
@@ -88,7 +89,7 @@ final class DropIcon extends Drawable {
         int g = glyphFor(pkg);
         if (g != 0) return glyph(c, g, tile);
         // Apple look: the app's own icon fills the squircle; Kropla look: shrunk onto the tile.
-        if (style == GLASS) return new DropIcon(tile, own, false, 0x40FFFFFF, 0x14FFFFFF);
+        if (style == GLASS) return new DropIcon(tile, own, false, GLASS_FILM, GLASS_FILM);
         return new DropIcon(tile, own, false, apple ? 1 : GOLD_TOP, apple ? 0 : GOLD_BOTTOM);
     }
 
@@ -100,9 +101,9 @@ final class DropIcon extends Drawable {
                 d.setTint(col[2]);
                 return new DropIcon(tile, d, true, col[0], col[1]);
             case GLASS: {
-                // clear frosted slab, no color: white glyph over the wallpaper
+                // smoked glass as in the mockup: rgba(20,20,24,.30) over the blurred wallpaper, white glyph
                 d.setTint(0xFFFFFFFF);
-                return new DropIcon(tile, d, true, 0x47FFFFFF, 0x1AFFFFFF);
+                return new DropIcon(tile, d, true, GLASS_FILM, GLASS_FILM);
             }
             default:
                 d.setTint(res == R.drawable.ic_drop ? col[2] : GOLD_GLYPH);
@@ -196,13 +197,13 @@ final class DropIcon extends Drawable {
             rim.setStrokeWidth(w);
             rimShape = Ui.squircle(b.width() - w);
             rimShape.offset(b.left + w / 2, b.top + w / 2);
-            rim.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom,
-                    look == GLASS ? new int[] {0x73FFFFFF, 0x1FFFFFFF, 0x0FFFFFFF}
+            rim.setShader(new LinearGradient(look == COLOR ? b.left : 0, b.top, look == COLOR ? b.right : 0, b.bottom,
+                    look == GLASS ? new int[] {0x73FFFFFF, 0x29FFFFFF, 0x29FFFFFF}
                             : look == COLOR ? new int[] {0x66FFFFFF, 0x1AFFFFFF, 0x0DFFFFFF}
-                            : new int[] {0x47FFFFFF, 0x14FFFFFF, 0x12FFFFFF},
-                    new float[] {0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                            : new int[] {0x24FFFFFF, 0x12FFFFFF, 0x12FFFFFF},
+                    new float[] {0f, 0.22f, 1f}, Shader.TileMode.CLAMP));
             sheen.setShader(new LinearGradient(0, b.top, 0, b.top + b.height() * 0.5f,
-                    look == GLASS ? 0x40FFFFFF : look == COLOR ? 0x2EFFFFFF : 0x1AFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                    look == COLOR ? 0x2EFFFFFF : 0x1AFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
         }
         float k = glyph ? 0.5f : (full ? 1f : 0.66f);
         int s = Math.round(b.width() * k);
