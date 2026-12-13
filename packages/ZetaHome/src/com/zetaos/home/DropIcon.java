@@ -44,9 +44,11 @@ final class DropIcon extends Drawable {
     private final int look = style;
     private final Drawable inner;
     private final boolean glyph;
+    /** The app's own icon fills the whole squircle (Apple and Dark looks). */
+    private final boolean full;
     private final int top, bottom; // apple gradient, 0 = flat tile color
     private final RectF r = new RectF();
-    private Path shape;
+    private Path shape, rimShape;
 
     private DropIcon(int tile, Drawable inner, boolean glyph, int top, int bottom) {
         fill.setColor(tile);
@@ -54,7 +56,11 @@ final class DropIcon extends Drawable {
         this.glyph = glyph;
         this.top = top;
         this.bottom = bottom;
+        this.full = !glyph && apple;
         shine.setColor(0x40FFFFFF);
+        fill.setDither(true);
+        sheen.setDither(true);
+        rim.setDither(true);
     }
 
     /** Icon for a package: its glyph if we have one, else its own icon on the tile. */
@@ -164,21 +170,25 @@ final class DropIcon extends Drawable {
             fill.setShader(new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP));
         }
         if (look == GLASS || look == DARK) {
-            float w = Math.max(1f, b.width() / 48f);
+            // Hairline rim, drawn just inside the outline so the view bounds do not cut it.
+            float w = Math.max(1f, android.content.res.Resources.getSystem().getDisplayMetrics().density);
             rim.setStyle(Paint.Style.STROKE);
             rim.setStrokeWidth(w);
+            rimShape = Ui.squircle(b.width() - w);
+            rimShape.offset(b.left + w / 2, b.top + w / 2);
             rim.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom,
-                    new int[] {look == GLASS ? 0xCCFFFFFF : 0x59FFFFFF, 0x14FFFFFF, look == GLASS ? 0x66FFFFFF : 0x26FFFFFF},
+                    look == GLASS ? new int[] {0x73FFFFFF, 0x1FFFFFFF, 0x0FFFFFFF}
+                            : new int[] {0x40FFFFFF, 0x14FFFFFF, 0x0AFFFFFF},
                     new float[] {0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             sheen.setShader(new LinearGradient(0, b.top, 0, b.top + b.height() * 0.5f,
                     look == GLASS ? 0x40FFFFFF : 0x14FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
         }
-        float k = glyph ? (look == KROPLA ? 0.42f : 0.5f) : (apple ? 1f : 0.66f);
+        float k = glyph ? (look == KROPLA ? 0.42f : 0.5f) : (full ? 1f : 0.66f);
         int s = Math.round(b.width() * k);
         int l = b.left + (b.width() - s) / 2, t = b.top + (b.height() - s) / 2;
         if (inner != null) inner.setBounds(l, t, l + s, t + s);
         // Adaptive icons: lay out the two layers so our squircle is the mask, not the system one.
-        if (!glyph && apple && inner instanceof android.graphics.drawable.AdaptiveIconDrawable) {
+        if (full && inner instanceof android.graphics.drawable.AdaptiveIconDrawable) {
             android.graphics.drawable.AdaptiveIconDrawable ad = (android.graphics.drawable.AdaptiveIconDrawable) inner;
             int pad = b.width() / 4; // layers are 108 units, 72 of them visible
             Rect big = new Rect(b.left - pad, b.top - pad, b.right + pad, b.bottom + pad);
@@ -190,19 +200,31 @@ final class DropIcon extends Drawable {
     @Override
     public void draw(Canvas c) {
         if (shape == null) return;
-        boolean ownFull = !glyph && apple;
-        if (!ownFull) c.drawPath(shape, fill);
-        c.save();
-        c.clipPath(shape);
-        if (ownFull && inner instanceof android.graphics.drawable.AdaptiveIconDrawable) {
-            android.graphics.drawable.AdaptiveIconDrawable ad = (android.graphics.drawable.AdaptiveIconDrawable) inner;
-            if (ad.getBackground() != null) ad.getBackground().draw(c);
-            if (ad.getForeground() != null) ad.getForeground().draw(c);
-        } else if (inner != null) inner.draw(c);
-        if (look == APPLE && !ownFull) c.drawRect(r.left, r.top, r.right, r.top + Math.max(1f, r.height() / 64f), shine);
-        if (look == GLASS || look == DARK) c.drawRect(r, sheen);
-        c.restore();
-        if (look == GLASS || look == DARK) c.drawPath(shape, rim);
+        if (full) {
+            // Only an icon that fills the tile needs the squircle as a mask.
+            c.save();
+            c.clipPath(shape);
+            if (inner instanceof android.graphics.drawable.AdaptiveIconDrawable) {
+                android.graphics.drawable.AdaptiveIconDrawable ad = (android.graphics.drawable.AdaptiveIconDrawable) inner;
+                if (ad.getBackground() != null) ad.getBackground().draw(c);
+                if (ad.getForeground() != null) ad.getForeground().draw(c);
+            } else if (inner != null) inner.draw(c);
+            c.restore();
+        } else {
+            // A glyph or a shrunk icon stays inside the tile: no clip, no mask to build.
+            c.drawPath(shape, fill);
+            if (inner != null) inner.draw(c);
+            if (look == APPLE) {
+                c.save();
+                c.clipRect(r.left, r.top, r.right, r.top + Math.max(1f, r.height() / 64f));
+                c.drawPath(shape, shine);
+                c.restore();
+            }
+        }
+        if (look == GLASS || look == DARK) {
+            c.drawPath(shape, sheen);
+            c.drawPath(rimShape, rim);
+        }
     }
 
     @Override public void setAlpha(int a) { fill.setAlpha(a); }

@@ -13,7 +13,11 @@ final class Ui {
     /** System accent: gold or the normal one, from Settings > Kropla > Styl systemu. */
     static int ACCENT = 0xFFF2D18F;
 
+    /** Tests set this to get the gold accent that the zetaOS overlay gives on the phone. */
+    static Integer testAccent;
+
     static void readAccent(android.content.Context c) {
+        if (testAccent != null) { ACCENT = testAccent; return; }
         android.content.res.TypedArray a =
                 c.obtainStyledAttributes(new int[] {android.R.attr.colorAccent});
         ACCENT = a.getColor(0, ACCENT);

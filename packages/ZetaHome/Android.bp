@@ -4,7 +4,9 @@ android_app {
     resource_dirs: ["res"],
     certificate: "platform",
     platform_apis: true,
-    privileged: true,
+    // Not privileged on purpose. Lineage enforces the priv-app permission whitelist, and
+    // a privileged app asking for READ_WALLPAPER_INTERNAL without an entry there stops
+    // the system from booting. A platform-signed app gets it by signature alone.
     system_ext_specific: true,
     optimize: {
         enabled: false,

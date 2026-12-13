@@ -24,9 +24,11 @@ public class FirstBoot extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context c, Intent intent) {
+        String action = intent == null ? null : intent.getAction();
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
+                && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
         SharedPreferences p = c.getSharedPreferences("home", Context.MODE_PRIVATE);
         if (p.getBoolean(DONE, false)) return;
-        p.edit().putBoolean(DONE, true).apply();
 
         try {
             RoleManager rm = c.getSystemService(RoleManager.class);
@@ -48,5 +50,6 @@ public class FirstBoot extends BroadcastReceiver {
         } catch (Exception e) {
             Log.w(TAG, "Could not reset the wallpaper", e);
         }
+        p.edit().putBoolean(DONE, true).apply();
     }
 }

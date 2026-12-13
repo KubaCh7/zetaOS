@@ -39,6 +39,7 @@ final class Pager extends ViewGroup {
             scroller.startScroll(getScrollX(), 0, target - getScrollX(), 0, 320);
             postInvalidateOnAnimation();
         } else {
+            scroller.forceFinished(true); // or a running settle would drag the page back
             scrollTo(target, 0);
         }
         if (p != page) {
@@ -63,7 +64,10 @@ final class Pager extends ViewGroup {
         for (int i = 0; i < getChildCount(); i++) {
             getChildAt(i).layout(i * w, 0, (i + 1) * w, b - t);
         }
-        if (changed) scrollTo(page * w, 0);
+        if (changed) {
+            scroller.forceFinished(true);
+            scrollTo(page * w, 0);
+        }
     }
 
     @Override
@@ -99,6 +103,7 @@ final class Pager extends ViewGroup {
                 downX = lastX = e.getX();
                 return true;
             case MotionEvent.ACTION_MOVE: {
+                if (getChildCount() < 2) return true;
                 float d = lastX - e.getX();
                 lastX = e.getX();
                 int max = (getChildCount() - 1) * getWidth();

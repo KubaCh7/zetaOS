@@ -1,0 +1,6 @@
+# Pobrane narzedzia, wyniki testow i renderow (odtwarzane przez tools/setup.sh i tests/)
+tools/.cache/
+tests/.cache/
+tests/out/
+*.pyc
+__pycache__/

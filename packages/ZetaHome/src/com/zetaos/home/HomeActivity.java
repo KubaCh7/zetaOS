@@ -2,6 +2,7 @@ package com.zetaos.home;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.IntentFilter;
@@ -10,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -22,6 +24,7 @@ import android.text.TextWatcher;
 import android.text.format.DateFormat;
 import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -34,12 +37,17 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.FileDescriptor;
+import java.io.PrintWriter;
+import java.lang.ref.WeakReference;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** zetaOS home screen, laid out 1:1 after the "Ekran główny" mockup. */
 public class HomeActivity extends Activity {
@@ -59,22 +67,42 @@ public class HomeActivity extends Activity {
         }
     }
 
-    private FrameLayout root;
-    private LinearLayout home;
-    private Pager pager;
+    FrameLayout root;
+    LinearLayout home;
+    Pager pager;
     private LinearLayout dots;
     /** Extra home pages after the first: each a list of "package/activity". */
     private final List<List<String>> pages = new ArrayList<>();
     private static final int PAGE_SIZE = 20; // 4 x 5
-    private LinearLayout card;
-    private FrameLayout drawer;
-    private LinearLayout sheet, bestHit;
+    LinearLayout card;
+    FrameLayout drawer;
+    LinearLayout sheet, bestHit;
     private TextView bestLabel, bestName;
     private ImageView bestIcon;
     private GridView drawerGrid;
     private EditText search;
     private GestureDetector gestures, closeGesture;
-    private boolean askedCalendar;
+    LinearLayout homePill;
+    private boolean drawerOpen, resumed;
+    private List<Event> cachedEvents = new ArrayList<>();
+    private String cachedEventsKey = "";
+    /** One worker for everything slow: the app list and the calendar. */
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private static WeakReference<HomeActivity> current = new WeakReference<>(null);
+
+    /** The running home screen, if there is one. */
+    static HomeActivity current() { return current.get(); }
+
+    /** What a home icon stands for; kept as the tag of its cell. */
+    private static final class CellInfo {
+        final int page, index;
+        final String component; // a pinned app, or null for a first-page slot
+        final String[] packages;
+
+        CellInfo(int page, int index, String component, String... packages) {
+            this.page = page; this.index = index; this.component = component; this.packages = packages;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -82,7 +110,7 @@ public class HomeActivity extends Activity {
         Ui.readAccent(this);
         Ui.init(this);
         DropIcon.setStyle(getSharedPreferences("home", MODE_PRIVATE).getString("icons", "drop"));
-        loadGlass();
+        loadGlass(false);
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
@@ -92,9 +120,11 @@ public class HomeActivity extends Activity {
         home = buildHome();
         root.addView(home, match());
         drawer = buildDrawer();
-        drawer.setVisibility(View.GONE);
+        drawer.setVisibility(View.INVISIBLE); // laid out now, so the first open is smooth
         root.addView(drawer, match());
         setContentView(root);
+        current = new WeakReference<>(this);
+        GestureContract.take(getIntent(), getPackageName()); // a cold start has no icon to land on yet
 
         IntentFilter pf = new IntentFilter();
         pf.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -108,11 +138,13 @@ public class HomeActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             int top = Math.max(Ui.u(54), insets.getSystemWindowInsetTop() + Ui.u(14));
             int bottom = insets.getSystemWindowInsetBottom();
-            home.setPadding(Ui.u(24), top + Ui.u(16), Ui.u(24), bottom + Ui.u(18));
+            // Side padding lives inside each page, so pages are not cut off while swiping.
+            home.setPadding(0, top + Ui.u(16), 0, bottom + Ui.u(18));
             FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) sheet.getLayoutParams();
             sl.topMargin = top - Ui.u(10);
             sheet.setLayoutParams(sl);
             sheet.setPadding(Ui.u(20), Ui.u(12), Ui.u(20), bottom);
+            root.post(() -> invalidateAll(root)); // the glass panels moved
             return insets.consumeSystemWindowInsets();
         });
 
@@ -121,7 +153,8 @@ public class HomeActivity extends Activity {
             @Override
             public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
                 boolean down = vy > 1000 && Math.abs(vy) > Math.abs(vx) * 1.3f;
-                boolean fromTop = a != null && a.getY() < drawer.getHeight() * 0.3f;
+                // From the handle or the search row; lower down only when the list is at its top.
+                boolean fromTop = a != null && a.getY() < sheet.getTop() + Ui.u(70);
                 if (down && (listAtTop() || fromTop)) {
                     closeDrawer();
                     return true;
@@ -133,7 +166,7 @@ public class HomeActivity extends Activity {
         gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-                if (drawer.getVisibility() != View.VISIBLE && vy < -1200 && Math.abs(vy) > Math.abs(vx)) {
+                if (!drawerOpen && vy < -1200 && Math.abs(vy) > Math.abs(vx)) {
                     openDrawer(false);
                     return true;
                 }
@@ -144,9 +177,26 @@ public class HomeActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (drawer.getVisibility() != View.VISIBLE) gestures.onTouchEvent(ev);
-        else closeGesture.onTouchEvent(ev);
+        boolean took = (drawerOpen ? closeGesture : gestures).onTouchEvent(ev);
+        if (took && ev.getActionMasked() == MotionEvent.ACTION_UP) {
+            // The fling opened or closed the drawer: do not also click what is under the finger.
+            MotionEvent cancel = MotionEvent.obtain(ev);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            return true;
+        }
         return super.dispatchTouchEvent(ev);
+    }
+
+    /** Typing with the drawer open goes to the search field (hardware keys, adb input). */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (drawerOpen && !search.hasFocus() && e.getAction() == KeyEvent.ACTION_DOWN
+                && (e.isPrintingKey() || e.getKeyCode() == KeyEvent.KEYCODE_DEL)) {
+            search.requestFocus();
+        }
+        return super.dispatchKeyEvent(e);
     }
 
     /** True when the app list is scrolled all the way up. */
@@ -158,101 +208,150 @@ public class HomeActivity extends Activity {
 
     private static final android.view.animation.Interpolator EASE =
             new android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f);
+    private static final android.view.animation.Interpolator LEAVE =
+            new android.view.animation.AccelerateInterpolator(1.5f);
     private boolean launched;
+    private View launchedFrom;
+    private int contractCount;
+    private String lastContract = "";
 
     @Override
     protected void onResume() {
         super.onResume();
-        fillCard();
-        if (launched) {
-            // Coming back from an app: the home screen settles in, like iOS.
-            launched = false;
-            home.setScaleX(1.04f);
-            home.setScaleY(1.04f);
-            home.setAlpha(0.3f);
-            home.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(380)
-                    .setInterpolator(EASE).withLayer().start();
+        resumed = true;
+        refreshCard();
+        if (launched && !drawerOpen) {
+            // Back from an app with no system animation into the icon (Back, Home button):
+            // the icon it was opened from gives a small bounce.
             View from = launchedFrom;
-            launchedFrom = null;
-            if (from != null) root.post(() -> landInto(from));
+            if (from != null && from.isShown()) bounce(iconOf(from));
+        }
+        launched = false;
+        launchedFrom = null;
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    /** The icon inside a home cell (the cell itself when it has none). */
+    private static View iconOf(View cell) {
+        if (cell instanceof ViewGroup && ((ViewGroup) cell).getChildCount() > 0
+                && ((ViewGroup) cell).getChildAt(0) instanceof ImageView) {
+            return ((ViewGroup) cell).getChildAt(0);
+        }
+        return cell;
+    }
+
+    private static void bounce(View icon) {
+        icon.animate().cancel();
+        icon.setScaleX(0.86f);
+        icon.setScaleY(0.86f);
+        icon.animate().scaleX(1f).scaleY(1f).setDuration(260)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start();
+    }
+
+    /**
+     * Quickstep is closing an app with the swipe-up gesture and asks where its window
+     * should land. All of this runs before onResume and in one go, because Quickstep aims
+     * its animation as soon as the answer arrives; the home screen must already be in its
+     * final state, with no animation of its own.
+     */
+    private void onContract(GestureContract gc) {
+        View from = launchedFrom;
+        launched = false;
+        launchedFrom = null;
+        closeDrawerNow();
+        String pkg = gc.component.getPackageName();
+        View cell = null;
+        String kind = "none";
+        if (android.os.Process.myUserHandle().equals(gc.user)) {
+            if (from != null && from.isAttachedToWindow() && from.getTag() instanceof CellInfo
+                    && stands((CellInfo) from.getTag(), pkg)) {
+                cell = from; // the icon the app was opened from
+                kind = "from";
+            } else {
+                List<View> cells = new ArrayList<>();
+                List<TargetResolver.Entry> entries = new ArrayList<>();
+                collectCells(pager, cells, entries);
+                int hit = TargetResolver.find(entries, pager.page(), pkg, gc.component.flattenToString());
+                if (hit >= 0) {
+                    cell = cells.get(hit);
+                    kind = entries.get(hit).component == null ? "slot" : "page";
+                }
+            }
+        }
+        RectF rect = null;
+        int page = pager.page();
+        if (cell != null) {
+            page = ((CellInfo) cell.getTag()).page;
+            if (page != pager.page()) pager.goTo(page, false);
+            rect = restRect(iconOf(cell));
+        }
+        if (rect == null) {
+            // No icon for this app on the home screen: land on the search pill.
+            RectF pill = homePill == null ? null : restRect(homePill);
+            if (pill != null) {
+                float half = Ui.uf(64) / 2f;
+                rect = new RectF(pill.centerX() - half, pill.centerY() - half,
+                        pill.centerX() + half, pill.centerY() + half);
+                kind = "fallback";
+            }
+        }
+        boolean sent = rect != null && gc.send(rect, null);
+        contractCount++;
+        lastContract = "pkg=" + pkg + ";kind=" + kind + ";page=" + page
+                + ";rect=" + (rect == null ? "none" : rectText(rect)) + ";sent=" + (sent ? 1 : 0);
+    }
+
+    private static boolean stands(CellInfo c, String pkg) {
+        if (c.component != null) return c.component.startsWith(pkg + "/");
+        for (String p : c.packages) if (pkg.equals(p)) return true;
+        return false;
+    }
+
+    private static void collectCells(View v, List<View> cells, List<TargetResolver.Entry> entries) {
+        if (v.getTag() instanceof CellInfo) {
+            CellInfo c = (CellInfo) v.getTag();
+            cells.add(v);
+            entries.add(new TargetResolver.Entry(c.page, c.index, c.component, c.packages));
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collectCells(g.getChildAt(i), cells, entries);
         }
     }
 
-    private View launchedFrom;
-
-    /**
-     * The closed app shrinks back into the icon it came from: a glass window falls from
-     * the middle of the screen onto the icon, the icon lands with a small bounce.
-     */
-    private void landInto(View from) {
-        if (!from.isShown() || from.getWidth() == 0) return;
-        View target = from;
-        android.graphics.drawable.Drawable icon = null;
-        if (from instanceof ViewGroup && ((ViewGroup) from).getChildCount() > 0
-                && ((ViewGroup) from).getChildAt(0) instanceof ImageView) {
-            target = ((ViewGroup) from).getChildAt(0);
-            icon = ((ImageView) target).getDrawable();
+    /** Where a view sits on the screen at rest: layout bounds, without scale or translation. */
+    private RectF restRect(View v) {
+        if (!v.isAttachedToWindow() || v.getWidth() == 0 || v.getHeight() == 0) return null;
+        float x = 0, y = 0;
+        View w = v;
+        while (w != root) {
+            x += w.getLeft();
+            y += w.getTop();
+            if (!(w.getParent() instanceof View)) return null;
+            w = (View) w.getParent();
+            x -= w.getScrollX();
+            y -= w.getScrollY();
         }
-        int[] rl = new int[2], tl = new int[2];
-        root.getLocationOnScreen(rl);
-        target.getLocationOnScreen(tl);
-        float tx = tl[0] - rl[0], ty = tl[1] - rl[1], tw = target.getWidth(), th = target.getHeight();
-        float W = root.getWidth(), H = root.getHeight();
+        return new RectF(x, y, x + v.getWidth(), y + v.getHeight());
+    }
 
-        // the "window": a glass card the size of the screen's middle
-        View win = new View(this);
-        float r = Math.min(tw, th) * 0.28f;
-        win.setBackground(Glass.panel(0x33FFFFFF, r));
-        float sw = W * 0.86f, sh = H * 0.7f;
-        FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(Math.round(tw), Math.round(th));
-        root.addView(win, wl);
-        win.setPivotX(0);
-        win.setPivotY(0);
-        win.setX((W - sw) / 2);
-        win.setY((H - sh) / 2);
-        win.setScaleX(sw / tw);
-        win.setScaleY(sh / th);
-        win.setAlpha(0.95f);
-        win.animate().x(tx).y(ty).scaleX(1f).scaleY(1f).alpha(0f).setDuration(420)
-                .setInterpolator(EASE).withEndAction(() -> root.removeView(win)).start();
-
-        if (icon != null) {
-            ImageView ghost = new ImageView(this);
-            ghost.setImageDrawable(icon.getConstantState() != null
-                    ? icon.getConstantState().newDrawable().mutate() : icon);
-            root.addView(ghost, new FrameLayout.LayoutParams(Math.round(tw), Math.round(th)));
-            ghost.setX(W / 2 - tw / 2);
-            ghost.setY(H / 2 - th / 2);
-            ghost.setScaleX(2.4f);
-            ghost.setScaleY(2.4f);
-            ghost.setAlpha(0f);
-            final View t = target;
-            t.setAlpha(0f);
-            ghost.animate().x(tx).y(ty).scaleX(1f).scaleY(1f).alpha(1f).setDuration(420)
-                    .setInterpolator(EASE).withEndAction(() -> {
-                        t.setAlpha(1f);
-                        root.removeView(ghost);
-                        t.setScaleX(0.9f);
-                        t.setScaleY(0.9f);
-                        t.animate().scaleX(1f).scaleY(1f).setDuration(260)
-                                .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start();
-                    }).start();
-        }
+    private static String rectText(RectF r) {
+        return Math.round(r.left) + "," + Math.round(r.top) + "," + Math.round(r.right) + "," + Math.round(r.bottom);
     }
 
     private final android.content.BroadcastReceiver wallpaper = new android.content.BroadcastReceiver() {
-        @Override public void onReceive(android.content.Context c, Intent i) {
-            Glass.reset();
-            loadGlass();
-        }
+        @Override public void onReceive(android.content.Context c, Intent i) { loadGlass(true); }
     };
 
     /** Blurs the wallpaper off the main thread, then repaints the glass. */
-    private void loadGlass() {
-        new Thread(() -> {
-            Glass.backdrop(getApplicationContext());
-            runOnUiThread(() -> { if (root != null) invalidateAll(root); });
-        }).start();
+    private void loadGlass(boolean changed) {
+        Glass.warm(this, changed, () -> { if (root != null && !isDestroyed()) invalidateAll(root); });
     }
 
     private static void invalidateAll(View v) {
@@ -294,9 +393,7 @@ public class HomeActivity extends Activity {
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 10: case 11: case 12: case 13:
-                    getSharedPreferences("home", MODE_PRIVATE).edit()
-                            .putString("icons", looks[item.getItemId() - 10]).commit();
-                    recreate();
+                    setIconStyle(looks[item.getItemId() - 10]);
                     break;
                 case 3:
                     start(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER),
@@ -312,8 +409,18 @@ public class HomeActivity extends Activity {
         return true;
     }
 
+    private void setIconStyle(String look) {
+        getSharedPreferences("home", MODE_PRIVATE).edit().putString("icons", look).apply();
+        optionsChanged();
+    }
+
+    /** An option changed (menu, zetaOS Settings, tests): build the screen again with it. */
+    void optionsChanged() { recreate(); }
+
     @Override
     protected void onDestroy() {
+        if (current.get() == this) current = new WeakReference<>(null);
+        io.shutdownNow();
         unregisterReceiver(packages);
         unregisterReceiver(wallpaper);
         super.onDestroy();
@@ -322,18 +429,81 @@ public class HomeActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (drawer.getVisibility() != View.VISIBLE && pager != null) pager.goTo(0, true);
+        // Home pressed while already on the home screen, as opposed to coming back from an app.
+        boolean alreadyHome = hasWindowFocus()
+                && (intent.getFlags() & Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT) == 0;
+        GestureContract gc = GestureContract.take(intent, getPackageName());
+        if (gc != null && !alreadyHome) {
+            onContract(gc);
+            return;
+        }
+        if (alreadyHome && !drawerOpen) pager.goTo(0, true);
         closeDrawer();
     }
 
     @Override
     public void onBackPressed() {
-        closeDrawer(); // a home screen never finishes
+        if (drawerOpen) closeDrawer(); // a home screen never finishes
+        else if (pager.page() > 0) pager.goTo(0, true);
     }
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
-        if (code == REQ_CALENDAR) fillCard();
+        if (code == REQ_CALENDAR) refreshCard();
+    }
+
+    /**
+     * State for the test scripts, one zeta.key=value per line:
+     *   adb shell dumpsys activity com.zetaos.home/.HomeActivity --zeta
+     * No calendar texts and nothing personal in here.
+     */
+    @Override
+    public void dump(String prefix, FileDescriptor fd, PrintWriter w, String[] args) {
+        boolean only = args != null && args.length > 0 && "--zeta".equals(args[0]);
+        if (!only) super.dump(prefix, fd, w, args);
+        String version = "?";
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            version = pi.versionName + "/" + pi.getLongVersionCode();
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        z(w, prefix, "version", version);
+        z(w, prefix, "resumed", resumed);
+        z(w, prefix, "focus", hasWindowFocus());
+        z(w, prefix, "locale", Locale.getDefault().toLanguageTag());
+        z(w, prefix, "icons", DropIcon.styleName());
+        z(w, prefix, "glass.ready", Glass.ready());
+        z(w, prefix, "home.visible", home.getVisibility() == View.VISIBLE);
+        z(w, prefix, "home.alpha", home.getAlpha());
+        z(w, prefix, "drawer.open", drawerOpen);
+        z(w, prefix, "drawer.shown", adapter.getCount());
+        z(w, prefix, "drawer.query", search.getText());
+        z(w, prefix, "apps", allApps.size());
+        z(w, prefix, "page", pager.page());
+        z(w, prefix, "pages", pager.getChildCount());
+        z(w, prefix, "card.rect", rectOf(card));
+        z(w, prefix, "pill.rect", rectOf(homePill));
+        z(w, prefix, "sheet.rect", rectOf(sheet));
+        z(w, prefix, "calendar.granted", checkSelfPermission(Manifest.permission.READ_CALENDAR)
+                == PackageManager.PERMISSION_GRANTED);
+        z(w, prefix, "contract.count", contractCount);
+        z(w, prefix, "contract.last", lastContract);
+        List<View> cells = new ArrayList<>();
+        collectCells(pager, cells, new ArrayList<>());
+        for (View cell : cells) {
+            CellInfo c = (CellInfo) cell.getTag();
+            if (c.page != pager.page()) continue;
+            z(w, prefix, "cell." + c.index, cell.getContentDescription() + "|" + rectOf(iconOf(cell)));
+        }
+    }
+
+    private static void z(PrintWriter w, String prefix, String key, Object value) {
+        w.println(prefix + "zeta." + key + "="
+                + String.valueOf(value).replace('\n', ' ').replace('\r', ' '));
+    }
+
+    private String rectOf(View v) {
+        RectF r = v == null ? null : restRect(v);
+        return r == null ? "none" : rectText(r);
     }
 
     private static FrameLayout.LayoutParams match() {
@@ -349,6 +519,8 @@ public class HomeActivity extends Activity {
 
         LinearLayout first = new LinearLayout(this);
         first.setOrientation(LinearLayout.VERTICAL);
+        first.setPadding(Ui.u(24), 0, Ui.u(24), 0);
+        first.setTag(Glass.PAGE);
         pager = new Pager(this);
         pager.addView(first);
         first.setOnLongClickListener(this::homeMenu);
@@ -368,7 +540,7 @@ public class HomeActivity extends Activity {
         grid.setColumnCount(4);
         Slot[] apps = slots();
         for (int i = 0; i < apps.length; i++) {
-            View cell = appCell(apps[i], 64, true);
+            View cell = appCell(apps[i], i, 64, true);
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
                     GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1f));
             lp.width = 0;
@@ -390,7 +562,7 @@ public class HomeActivity extends Activity {
         rebuildPages();
 
         // Search pill, as in Figma: the drop's black, thin rim, accent magnifier.
-        LinearLayout pill = new LinearLayout(this);
+        LinearLayout pill = homePill = new LinearLayout(this);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setBackground(Glass.sampled(this, pill, 0x4D000000, Ui.uf(22)));
         pill.setPadding(Ui.u(16), 0, Ui.u(16), 0);
@@ -404,12 +576,14 @@ public class HomeActivity extends Activity {
         plp.leftMargin = Ui.u(12);
         pill.addView(ph, plp);
         pill.setOnClickListener(v -> openDrawer(true));
-        col.addView(pill, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.u(44)));
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.u(44));
+        pillLp.leftMargin = pillLp.rightMargin = Ui.u(24);
+        col.addView(pill, pillLp);
         return col;
     }
 
-    private View appCell(Slot s, int size, boolean label) {
+    private View appCell(Slot s, int index, int size, boolean label) {
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -427,12 +601,25 @@ public class HomeActivity extends Activity {
             cell.addView(t, lp);
         }
         cell.setContentDescription(s.name);
+        cell.setTag(new CellInfo(0, index, null, slotPackages(s)));
         cell.setOnClickListener(v -> launchSlot(s, v));
         pressable(cell);
         return cell;
     }
 
-    private static int c(String hex) { return Color.parseColor(hex); }
+    /** Packages a first-page icon stands for: its known apps and whatever its intent opens. */
+    private String[] slotPackages(Slot s) {
+        List<String> out = new ArrayList<>(java.util.Arrays.asList(s.packages));
+        if (s.fallback != null) {
+            try {
+                ResolveInfo ri = getPackageManager().resolveActivity(s.fallback, PackageManager.MATCH_DEFAULT_ONLY);
+                if (ri != null && ri.activityInfo != null && !"android".equals(ri.activityInfo.packageName)) {
+                    out.add(ri.activityInfo.packageName);
+                }
+            } catch (RuntimeException ignored) { }
+        }
+        return out.toArray(new String[0]);
+    }
 
     private static final int GRAY = 0xFF8E8E93;
     private Slot CALENDAR;
@@ -504,17 +691,48 @@ public class HomeActivity extends Activity {
         String title; long begin; boolean allDay; String where;
     }
 
-    private void fillCard() {
+    /** Shows what is known at once, then reads today's events off the main thread. */
+    private void refreshCard() {
+        final boolean allowed = checkSelfPermission(Manifest.permission.READ_CALENDAR)
+                == PackageManager.PERMISSION_GRANTED;
+        if (!allowed) {
+            cachedEvents = new ArrayList<>();
+            cachedEventsKey = "";
+        }
+        renderCard(cachedEvents, allowed);
+        if (!allowed || io.isShutdown()) return;
+        final Calendar now = Calendar.getInstance();
+        io.execute(() -> {
+            final List<Event> found = todaysEvents(now);
+            StringBuilder k = new StringBuilder();
+            for (Event e : found) k.append(e.title).append('|').append(e.begin).append('|')
+                    .append(e.allDay).append('|').append(e.where).append('\n');
+            final String key = k.toString();
+            runOnUiThread(() -> {
+                if (isDestroyed() || key.equals(cachedEventsKey)) return;
+                cachedEvents = found;
+                cachedEventsKey = key;
+                renderCard(found, true);
+            });
+        });
+    }
+
+    private void askCalendar() {
+        android.content.SharedPreferences p = getSharedPreferences("home", MODE_PRIVATE);
+        if (p.getBoolean("asked_calendar", false)
+                && !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALENDAR)) {
+            // Refused for good: only the app's settings page can change that now.
+            start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", getPackageName(), null)));
+            return;
+        }
+        p.edit().putBoolean("asked_calendar", true).apply();
+        requestPermissions(new String[] {Manifest.permission.READ_CALENDAR}, REQ_CALENDAR);
+    }
+
+    private void renderCard(List<Event> events, boolean allowed) {
         card.removeAllViews();
         Calendar now = Calendar.getInstance();
-        List<Event> events = new ArrayList<>();
-        boolean allowed = checkSelfPermission(Manifest.permission.READ_CALENDAR)
-                == PackageManager.PERMISSION_GRANTED;
-        if (allowed) events = todaysEvents(now);
-        else if (!askedCalendar) {
-            askedCalendar = true;
-            requestPermissions(new String[] {Manifest.permission.READ_CALENDAR}, REQ_CALENDAR);
-        }
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.BOTTOM);
@@ -539,10 +757,8 @@ public class HomeActivity extends Activity {
         if (events.isEmpty()) {
             addEventRow(allowed ? L.t("Brak wydarzeń", "No events") : L.t("Pokaż wydarzenia", "Show events"),
                     allowed ? L.t("Dzień wolny", "Free day") : L.t("Zezwól na dostęp do kalendarza", "Allow calendar access"), Ui.ACCENT);
-            if (!allowed) {
-                card.setOnClickListener(v -> requestPermissions(
-                        new String[] {Manifest.permission.READ_CALENDAR}, REQ_CALENDAR));
-            }
+            if (allowed) card.setOnClickListener(v -> launchSlot(CALENDAR, v));
+            else card.setOnClickListener(v -> askCalendar());
             return;
         }
         card.setOnClickListener(v -> launchSlot(CALENDAR, v));
@@ -550,7 +766,7 @@ public class HomeActivity extends Activity {
         for (int i = 0; i < Math.min(2, events.size()); i++) {
             Event e = events.get(i);
             String when = e.allDay ? L.t("cały dzień", "all day")
-                    : DateFormat.format("HH:mm", e.begin).toString();
+                    : DateFormat.getTimeFormat(this).format(new java.util.Date(e.begin));
             if (e.where != null && !e.where.isEmpty()) when += " · " + e.where;
             addEventRow(e.title, when, bars[i]);
         }
@@ -600,19 +816,30 @@ public class HomeActivity extends Activity {
         start.set(Calendar.HOUR_OF_DAY, 0); start.set(Calendar.MINUTE, 0);
         start.set(Calendar.SECOND, 0); start.set(Calendar.MILLISECOND, 0);
         long begin = start.getTimeInMillis();
-        long end = begin + 24L * 3600 * 1000;
+        Calendar next = (Calendar) start.clone();
+        next.add(Calendar.DAY_OF_MONTH, 1); // not +24 h: days are 23 or 25 hours long twice a year
+        long end = next.getTimeInMillis();
+        // All-day events are stored as whole UTC days: match them against today's date in UTC.
+        Calendar utc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        utc.clear();
+        utc.set(start.get(Calendar.YEAR), start.get(Calendar.MONTH), start.get(Calendar.DAY_OF_MONTH));
+        long utcDay = utc.getTimeInMillis();
         Uri uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
                 .appendPath(Long.toString(begin)).appendPath(Long.toString(end)).build();
         String[] proj = {CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
-                CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.EVENT_LOCATION};
+                CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.EVENT_LOCATION,
+                CalendarContract.Instances.END};
         try (Cursor cur = getContentResolver().query(uri, proj, null, null,
                 CalendarContract.Instances.ALL_DAY + " DESC, " + CalendarContract.Instances.BEGIN)) {
             if (cur == null) return out;
             while (cur.moveToNext()) {
+                long b = cur.getLong(1), e2 = cur.getLong(4);
+                boolean allDay = cur.getInt(2) != 0;
+                if (allDay ? !(b <= utcDay && e2 > utcDay) : e2 <= begin) continue;
                 Event e = new Event();
                 e.title = cur.getString(0) == null ? L.t("(bez tytułu)", "(no title)") : cur.getString(0);
-                e.begin = cur.getLong(1);
-                e.allDay = cur.getInt(2) != 0;
+                e.begin = b;
+                e.allDay = allDay;
                 e.where = cur.getString(3);
                 out.add(e);
             }
@@ -627,14 +854,14 @@ public class HomeActivity extends Activity {
     private FrameLayout buildDrawer() {
         // Figma "Szuflada aplikacji": a dark sheet with round top corners over the wallpaper.
         FrameLayout d = new FrameLayout(this);
-        d.setBackgroundColor(0x33000000);
         d.setOnClickListener(v -> closeDrawer());
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClickable(true);
         float rr = Ui.uf(30);
-        col.setBackground(Glass.sampled(this, col, 0xB80A0A0B, rr, rr, 0, 0));
+        // Never see-through: without a readable wallpaper the sheet is a solid dark slab.
+        col.setBackground(Glass.sampled(this, col, 0xB80A0A0B, rr, rr, 0, 0).solid(0xFF0E0E10));
         sheet = col;
 
         // Grab handle: swipe down anywhere at the top of the list to close.
@@ -836,12 +1063,12 @@ public class HomeActivity extends Activity {
     private void rebuildPages() {
         if (pages.isEmpty()) loadPages();
         while (pager.getChildCount() > 1) pager.removeViewAt(1);
-        for (List<String> pg : pages) pager.addView(buildPage(pg));
+        for (int p = 0; p < pages.size(); p++) pager.addView(buildPage(pages.get(p), p + 1));
         if (pager.page() >= pager.getChildCount()) pager.goTo(pager.getChildCount() - 1, false);
         updateDots();
     }
 
-    private View buildPage(List<String> comps) {
+    private View buildPage(List<String> comps, int page) {
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(4);
         PackageManager pm = getPackageManager();
@@ -877,6 +1104,8 @@ public class HomeActivity extends Activity {
             cell.addView(t, tl);
             final Intent launch = new Intent(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn);
+            cell.setContentDescription(label);
+            cell.setTag(new CellInfo(page, i, comp, cn.getPackageName()));
             cell.setOnClickListener(v -> start(launch, v));
             pressable(cell);
             cell.setOnLongClickListener(v -> {
@@ -899,6 +1128,8 @@ public class HomeActivity extends Activity {
             i++;
         }
         FrameLayout wrap = new FrameLayout(this);
+        wrap.setPadding(Ui.u(24), 0, Ui.u(24), 0);
+        wrap.setTag(Glass.PAGE);
         wrap.setOnLongClickListener(this::homeMenu);
         wrap.addView(grid, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -933,51 +1164,80 @@ public class HomeActivity extends Activity {
     private final List<App> allApps = new ArrayList<>();
     private final AppAdapter adapter = new AppAdapter();
     private volatile boolean appsDirty = true;
+    private int appsRun; // only the newest scan may publish its result
 
     /** Reads apps, labels and icons off the main thread. */
     private void loadAppsAsync() {
-        if (!appsDirty) return;
+        if (!appsDirty || io.isShutdown()) return;
         appsDirty = false;
+        final int run = ++appsRun;
         final PackageManager pm = getPackageManager();
         final String self = getPackageName();
-        new Thread(() -> {
-            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-            List<App> list = new ArrayList<>();
-            List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
-            boolean zetaSettings = false;
-            for (ResolveInfo ri : found) if (ri.activityInfo.packageName.equals("com.zetaos.drop")) zetaSettings = true;
-            for (ResolveInfo ri : found) {
-                if (ri.activityInfo.packageName.equals(self)) continue;
-                // One "Ustawienia" in the drawer: ours, which links into Android's pages.
-                if (zetaSettings && ri.activityInfo.packageName.equals("com.android.settings")) continue;
-                App a = new App();
-                a.label = ri.loadLabel(pm).toString();
-                a.key = a.label.toLowerCase(L.locale());
-                a.pkg = ri.activityInfo.packageName;
-                a.raw = ri.loadIcon(pm);
-                a.icon = DropIcon.of(this, a.pkg, fresh(a.raw), DropIcon.TILE_SHEET);
-                a.launch = new Intent(Intent.ACTION_MAIN)
-                        .addCategory(Intent.CATEGORY_LAUNCHER)
-                        .setClassName(a.pkg, ri.activityInfo.name);
-                list.add(a);
+        io.execute(() -> {
+            final List<App> list = new ArrayList<>();
+            try {
+                Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
+                boolean zetaSettings = false;
+                for (ResolveInfo ri : found) if (ri.activityInfo.packageName.equals("com.zetaos.drop")) zetaSettings = true;
+                for (ResolveInfo ri : found) {
+                    if (ri.activityInfo.packageName.equals(self)) continue;
+                    // One "Ustawienia" in the drawer: ours, which links into Android's pages.
+                    if (zetaSettings && ri.activityInfo.packageName.equals("com.android.settings")) continue;
+                    App a = new App();
+                    a.label = ri.loadLabel(pm).toString();
+                    a.key = Search.fold(a.label);
+                    a.pkg = ri.activityInfo.packageName;
+                    a.raw = ri.loadIcon(pm);
+                    a.icon = DropIcon.of(this, a.pkg, fresh(a.raw), DropIcon.TILE_SHEET);
+                    a.icon.setBounds(0, 0, Ui.u(60), Ui.u(60)); // shape and gradients built here, not while scrolling
+                    a.launch = new Intent(Intent.ACTION_MAIN)
+                            .addCategory(Intent.CATEGORY_LAUNCHER)
+                            .setClassName(a.pkg, ri.activityInfo.name);
+                    list.add(a);
+                }
+                Collator col = Collator.getInstance(L.locale());
+                Collections.sort(list, (x, y) -> col.compare(x.label, y.label));
+            } catch (RuntimeException e) {
+                android.util.Log.w("ZetaHome", "Reading the app list failed", e);
+                appsDirty = true; // try again the next time the drawer opens
+                return;
             }
-            Collator col = Collator.getInstance(L.locale());
-            Collections.sort(list, (x, y) -> col.compare(x.label, y.label));
             runOnUiThread(() -> {
+                if (isDestroyed() || run != appsRun) return;
                 allApps.clear();
                 allApps.addAll(list);
                 if (pager != null) rebuildPages();
                 adapter.filter(search == null ? "" : search.getText().toString());
             });
-        }, "zeta-apps").start();
+        });
     }
 
     private final android.content.BroadcastReceiver packages = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, Intent i) {
+            if (Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())
+                    && !i.getBooleanExtra(Intent.EXTRA_REPLACING, false) && i.getData() != null) {
+                forgetPackage(i.getData().getSchemeSpecificPart());
+            }
             appsDirty = true;
             loadAppsAsync();
         }
     };
+
+    /** An app was uninstalled: its icons leave the home pages for good. */
+    private void forgetPackage(String pkg) {
+        if (pkg == null) return;
+        boolean changed = false;
+        for (List<String> pg : pages) {
+            for (int i = pg.size() - 1; i >= 0; i--) {
+                if (pg.get(i).startsWith(pkg + "/")) { pg.remove(i); changed = true; }
+            }
+        }
+        if (changed) {
+            savePages();
+            loadPages(); // drops pages that are now empty
+        }
+    }
 
     private void fillDrawer(String query) {
         adapter.filter(query);
@@ -988,15 +1248,10 @@ public class HomeActivity extends Activity {
         private final List<App> shown = new ArrayList<>();
 
         void filter(String query) {
-            String q = query.trim().toLowerCase(L.locale());
+            List<String> keys = new ArrayList<>(allApps.size());
+            for (App a : allApps) keys.add(a.key);
             shown.clear();
-            for (App a : allApps) if (q.isEmpty() || a.key.contains(q)) shown.add(a);
-            // Names that start with the query come first.
-            if (!q.isEmpty()) {
-                List<App> starts = new ArrayList<>(), rest = new ArrayList<>();
-                for (App a : shown) (a.key.startsWith(q) ? starts : rest).add(a);
-                shown.clear(); shown.addAll(starts); shown.addAll(rest);
-            }
+            for (int i : Search.rank(keys, query)) shown.add(allApps.get(i));
             notifyDataSetChanged();
             if (bestHit != null) updateBestHit(query);
         }
@@ -1030,16 +1285,28 @@ public class HomeActivity extends Activity {
         }
     }
 
-    private void openDrawer(boolean focusSearch) {
-        if (drawer.getVisibility() == View.VISIBLE) return;
+    /**
+     * The home screen steps back (fades and shrinks a little) and the sheet slides up from
+     * the bottom. The sheet is never faded: it is solid from the first frame, so the home
+     * screen cannot show through it.
+     */
+    void openDrawer(boolean focusSearch) {
+        if (drawerOpen) return;
+        drawerOpen = true;
         loadAppsAsync();
         search.setText("");
         drawerGrid.setSelection(0);
-        drawer.setVisibility(View.VISIBLE);
-        drawer.setAlpha(0f);
-        drawer.setTranslationY(Ui.uf(80));
-        drawer.animate().alpha(1f).translationY(0f).setDuration(260).withLayer()
-                .setInterpolator(EASE).start();
+        home.animate().cancel();
+        home.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(180)
+                .setInterpolator(EASE).withLayer()
+                .withEndAction(() -> { if (drawerOpen) home.setVisibility(View.INVISIBLE); }).start();
+        sheet.animate().cancel();
+        if (drawer.getVisibility() != View.VISIBLE) {
+            sheet.setTranslationY(root.getHeight());
+            drawer.setVisibility(View.VISIBLE);
+        }
+        sheet.animate().translationY(0f).setDuration(320).setInterpolator(EASE).withLayer()
+                .withEndAction(null).start();
         if (focusSearch) {
             search.requestFocus();
             InputMethodManager imm = getSystemService(InputMethodManager.class);
@@ -1047,12 +1314,36 @@ public class HomeActivity extends Activity {
         }
     }
 
-    private void closeDrawer() {
-        if (drawer.getVisibility() != View.VISIBLE) return;
+    void closeDrawer() {
+        if (!drawerOpen) return;
+        drawerOpen = false;
         InputMethodManager imm = getSystemService(InputMethodManager.class);
         imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
         search.clearFocus();
-        drawer.animate().alpha(0f).translationY(Ui.uf(60)).setDuration(180).withLayer()
-                .withEndAction(() -> drawer.setVisibility(View.GONE)).start();
+        home.animate().cancel();
+        home.setVisibility(View.VISIBLE);
+        home.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
+                .setInterpolator(EASE).withLayer().withEndAction(null).start();
+        sheet.animate().cancel();
+        sheet.animate().translationY(sheet.getHeight()).setDuration(220).setInterpolator(LEAVE).withLayer()
+                .withEndAction(() -> { if (!drawerOpen) drawer.setVisibility(View.INVISIBLE); }).start();
     }
+
+    /** Closes the drawer with no animation and puts the home screen in its resting state. */
+    private void closeDrawerNow() {
+        if (drawerOpen) {
+            InputMethodManager imm = getSystemService(InputMethodManager.class);
+            imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
+            search.clearFocus();
+        }
+        drawerOpen = false;
+        sheet.animate().cancel();
+        drawer.setVisibility(View.INVISIBLE);
+        home.animate().cancel();
+        home.setVisibility(View.VISIBLE);
+        home.setAlpha(1f);
+        home.setScaleX(1f);
+        home.setScaleY(1f);
+    }
+
 }

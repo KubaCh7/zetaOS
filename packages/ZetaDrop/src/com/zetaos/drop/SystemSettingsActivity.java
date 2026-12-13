@@ -65,13 +65,53 @@ public class SystemSettingsActivity extends ZetaPage {
         String lang = java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.getDefault());
         if (!lang.isEmpty()) lang = Character.toUpperCase(lang.charAt(0)) + lang.substring(1);
         linkRow(g, R.drawable.g_lang, L.t("Język", "Language"), null, lang, false,
-                () -> open(Settings.ACTION_LOCALE_SETTINGS));
-        linkRow(g, R.drawable.g_info, L.t("O telefonie", "About phone"), null, "zetaOS 1.0", false,
+                () -> startActivity(new Intent(this, LanguageActivity.class)));
+        linkRow(g, R.drawable.g_info, L.t("O telefonie", "About phone"), null,
+                "zetaOS " + AboutActivity.prop("ro.zetaos.version", "1.0"), false,
                 () -> startActivity(new Intent(this, AboutActivity.class)));
 
         g = group();
         linkRow(g, R.drawable.g_gear, L.t("Wszystkie ustawienia Androida", "All Android settings"), null, null, false,
                 () -> open(new Intent(Intent.ACTION_MAIN).setClassName("com.android.settings", "com.android.settings.Settings")));
+        if (savedInstanceState == null) route(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        route(intent);
+    }
+
+    /**
+     * Opens one of our own pages by name, so tests and other zetaOS apps can reach pages
+     * that are not exported:
+     *   adb shell am start -n com.zetaos.drop/.SystemSettingsActivity --es page display
+     * Only this fixed list of pages; nothing else can be started through it.
+     */
+    private void route(Intent intent) {
+        String page = intent == null ? null : intent.getStringExtra("page");
+        if (page == null) return;
+        intent.removeExtra("page");
+        Class<?> target;
+        switch (page.toLowerCase(java.util.Locale.ROOT)) {
+            case "display": target = DisplayActivity.class; break;
+            case "battery": target = BatteryActivity.class; break;
+            case "security": target = SecurityActivity.class; break;
+            case "notifications": target = NotificationsActivity.class; break;
+            case "apps": target = AppsActivity.class; break;
+            case "about": target = AboutActivity.class; break;
+            case "wifi": target = WifiActivity.class; break;
+            case "bluetooth": target = BluetoothActivity.class; break;
+            case "sound": target = SoundActivity.class; break;
+            case "drop": target = SettingsActivity.class; break;
+            case "search": target = SettingsSearchActivity.class; break;
+            case "language": target = LanguageActivity.class; break;
+            case "home": return;
+            default: fail("route: no page called " + page, null); return;
+        }
+        startActivity(new Intent(this, target).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        overridePendingTransition(0, 0);
     }
 
     @Override

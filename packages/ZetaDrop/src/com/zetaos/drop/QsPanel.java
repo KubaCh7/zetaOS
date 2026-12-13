@@ -55,12 +55,18 @@ final class QsPanel {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final float dp;
     private final Typeface body, medium, semi, bold;
-    private FrameLayout root;
+    FrameLayout root;
     private LinearLayout panel, notes;
     private final Tile[] tiles = new Tile[6];
     private boolean showing;
     private static boolean torchOn;
     private String torchId;
+    private CameraManager.TorchCallback torch;
+    private boolean closerOn;
+    /** Home, recents and screen off close the panel, like any system panel. */
+    private final android.content.BroadcastReceiver closer = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context ctx, Intent i) { hide(); }
+    };
 
     QsPanel(Context c) {
         this.c = c;
@@ -76,12 +82,34 @@ final class QsPanel {
                 Boolean f = cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
                 if (Boolean.TRUE.equals(f)) { torchId = id; break; }
             }
-            cm.registerTorchCallback(new CameraManager.TorchCallback() {
+            torch = new CameraManager.TorchCallback() {
                 @Override public void onTorchModeChanged(String id, boolean on) {
                     if (id.equals(torchId)) { torchOn = on; refresh(); }
                 }
-            }, handler);
+            };
+            cm.registerTorchCallback(torch, handler);
         } catch (Exception ignored) { }
+    }
+
+    /** Lets go of what the panel registered, when the drop service ends. */
+    void destroy() {
+        try {
+            if (torch != null) c.getSystemService(CameraManager.class).unregisterTorchCallback(torch);
+        } catch (RuntimeException ignored) { }
+        torch = null;
+    }
+
+    /** Tile states and where they are, for the test hook. */
+    void dump(java.io.PrintWriter w) {
+        if (!showing || root == null) return;
+        String[] names = {"wifi", "bluetooth", "torch", "dnd", "airplane", "location"};
+        for (int i = 0; i < tiles.length; i++) {
+            if (tiles[i] == null) continue;
+            int[] at = new int[2];
+            tiles[i].view.getLocationOnScreen(at);
+            w.println("zeta.qs.tile." + i + "=" + names[i] + "," + tiles[i].on + ","
+                    + (at[0] + tiles[i].view.getWidth() / 2) + "," + (at[1] + tiles[i].view.getHeight() / 2));
+        }
     }
 
     boolean showing() { return showing; }
@@ -96,8 +124,8 @@ final class QsPanel {
         build();
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, TYPE,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                // Focusable while open, so Back closes it.
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                         | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
@@ -105,12 +133,17 @@ final class QsPanel {
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         lp.setFitInsetsTypes(0);
         lp.setTitle("ZetaQs");
+        DropService.trusted(lp);
         try {
             wm.addView(root, lp);
         } catch (RuntimeException e) {
             showing = false;
             return;
         }
+        android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+        f.addAction(Intent.ACTION_SCREEN_OFF);
+        c.registerReceiver(closer, f);
+        closerOn = true;
         refresh();
         root.setAlpha(0f);
         root.animate().alpha(1f).setDuration(180).start();
@@ -132,6 +165,10 @@ final class QsPanel {
     void hide() {
         if (!showing || root == null) return;
         showing = false;
+        if (closerOn) {
+            closerOn = false;
+            try { c.unregisterReceiver(closer); } catch (IllegalArgumentException ignored) { }
+        }
         final View r = root;
         panel.animate().scaleX(0.3f).scaleY(0.05f).setDuration(220)
                 .setInterpolator(new PathInterpolator(0.4f, 0f, 1f, 1f)).start();
@@ -168,8 +205,16 @@ final class QsPanel {
         return v;
     }
 
-    private void build() {
-        root = new FrameLayout(c);
+    void build() {
+        root = new FrameLayout(c) {
+            @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+                if (e.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
+                    if (e.getAction() == android.view.KeyEvent.ACTION_UP) hide();
+                    return true;
+                }
+                return super.dispatchKeyEvent(e);
+            }
+        };
         root.setBackgroundColor(0x73000000);
         Glass.blurBehind(root, 70);
         root.setOnClickListener(v -> hide());
@@ -332,6 +377,7 @@ final class QsPanel {
         final ImageView icon;
         final TextView name, sub;
         final int iconRes;
+        boolean on;
 
         Tile(String n, int res) {
             iconRes = res;
@@ -349,6 +395,7 @@ final class QsPanel {
         }
 
         void set(boolean on, String s) {
+            this.on = on;
             GradientDrawable g;
             if (on) {
                 g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {G1, G2});
@@ -393,7 +440,20 @@ final class QsPanel {
         tiles[5].set(loc, onOff(loc));
     }
 
+    /** The phone is locked with a PIN, pattern or password. */
+    private boolean lockedSecure() {
+        android.app.KeyguardManager km = c.getSystemService(android.app.KeyguardManager.class);
+        return km != null && km.isKeyguardLocked() && km.isKeyguardSecure();
+    }
+
     private void toggle(int i) {
+        if ((i == 4 || i == 5) && lockedSecure()) {
+            // Airplane mode and location decide whether a lost phone can be found:
+            // not from the lock screen.
+            tiles[i].set(tiles[i].on, L.t("Odblokuj telefon", "Unlock first"));
+            handler.postDelayed(this::refresh, 1500);
+            return;
+        }
         try {
             switch (i) {
                 case 0: {

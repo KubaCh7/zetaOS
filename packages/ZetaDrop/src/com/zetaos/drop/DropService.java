@@ -30,6 +30,9 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.WindowManager;
 
+import java.io.FileDescriptor;
+import java.io.PrintWriter;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +54,27 @@ public class DropService extends Service
     private WindowManager.LayoutParams lp;
     private DropView view;
     private boolean touchable;
+    private MediaSessionManager msm;
+    private MediaSessionManager.OnActiveSessionsChangedListener sessions;
+    private DropView.Kind lastKind = DropView.Kind.NONE;
+    /** The last events shown, newest first, for the test hook: "KIND@uptimeMs". */
+    private final java.util.ArrayDeque<String> shownEvents = new java.util.ArrayDeque<>();
+    /** Notification keys that already had their card, so a silent update does not pop again. */
+    private final java.util.LinkedHashSet<String> seenKeys = new java.util.LinkedHashSet<>();
+
+    /**
+     * Marks an overlay window as trusted. Without it Android treats the always-present drop
+     * window as something covering other apps: Settings then refuses taps on its "Allow"
+     * buttons and switches under the drop ignore touches.
+     */
+    static void trusted(WindowManager.LayoutParams lp) {
+        try {
+            java.lang.reflect.Field f = WindowManager.LayoutParams.class.getField("privateFlags");
+            f.setInt(lp, f.getInt(lp) | 0x20000000); // PRIVATE_FLAG_TRUSTED_OVERLAY
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Older tree without the flag: nothing to set.
+        }
+    }
 
     // Battery
     private int level = -1;
@@ -105,6 +129,7 @@ public class DropService extends Service
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         lp.setFitInsetsTypes(0);
         lp.setTitle("ZetaDrop");
+        trusted(lp);
         view.setOnTouchListener(this::onTouch);
         try {
             wm.addView(view, lp);
@@ -119,15 +144,19 @@ public class DropService extends Service
         IntentFilter screen = new IntentFilter(Intent.ACTION_SCREEN_ON);
         screen.addAction(Intent.ACTION_SCREEN_OFF);
         registerReceiver(screenState, screen);
+        // Volume changed by something other than the keys (headset, another app, adb).
+        registerReceiver(volume, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
+        registerReceiver(wallpaper, new IntentFilter(Intent.ACTION_WALLPAPER_CHANGED));
+        Glass.warm(this, false, null); // ready before the first settings page opens
 
         try {
-            MediaSessionManager msm = getSystemService(MediaSessionManager.class);
-            msm.addOnActiveSessionsChangedListener(this::onSessions, null, handler);
+            msm = getSystemService(MediaSessionManager.class);
+            sessions = this::onSessions;
+            msm.addOnActiveSessionsChangedListener(sessions, null, handler);
             onSessions(msm.getActiveSessions(null));
         } catch (SecurityException e) {
             Log.w(TAG, "No media access, music in the drop is off", e);
         }
-        allowNotificationAccess();
         Prefs.applySystemStyle(this, Prefs.mode(prefs));
         enableVolumeKeys();
         handler.post(tick);
@@ -146,11 +175,18 @@ public class DropService extends Service
         try { unregisterReceiver(battery); } catch (IllegalArgumentException ignored) { }
         try { unregisterReceiver(unlock); } catch (IllegalArgumentException ignored) { }
         try { unregisterReceiver(screenState); } catch (IllegalArgumentException ignored) { }
+        try { unregisterReceiver(volume); } catch (IllegalArgumentException ignored) { }
+        try { unregisterReceiver(wallpaper); } catch (IllegalArgumentException ignored) { }
+        if (msm != null && sessions != null) {
+            try { msm.removeOnActiveSessionsChangedListener(sessions); } catch (RuntimeException ignored) { }
+        }
         for (MediaController c : controllers) c.unregisterCallback(mediaCallback);
         controllers.clear();
-        if (view != null) wm.removeView(view);
+        if (view != null) try { wm.removeView(view); } catch (RuntimeException ignored) { }
         if (grab != null) try { wm.removeView(grab); } catch (RuntimeException ignored) { }
-        if (qs != null) qs.hide();
+        view = null; // late callbacks must not touch a window that is gone
+        grab = null;
+        if (qs != null) { qs.hide(); qs.destroy(); }
         super.onDestroy();
     }
 
@@ -164,23 +200,13 @@ public class DropService extends Service
         updateGrab();
     }
 
-    /** A platform-signed app may switch on its own notification listener. */
-    private void allowNotificationAccess() {
-        try {
-            Object nm = getSystemService(NOTIFICATION_SERVICE);
-            nm.getClass()
-                    .getMethod("setNotificationListenerAccessGranted", ComponentName.class, boolean.class)
-                    .invoke(nm, new ComponentName(this, NotifListener.class), true);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            Log.w(TAG, "Notification access not granted automatically", e);
-        }
-    }
-
     // ------------------------------------------------------------- battery
 
     private final BroadcastReceiver battery = new Receiver(this, 0);
     private final BroadcastReceiver unlock = new Receiver(this, 1);
     private final BroadcastReceiver screenState = new Receiver(this, 2);
+    private final BroadcastReceiver volume = new Receiver(this, 3);
+    private final BroadcastReceiver wallpaper = new Receiver(this, 4);
 
     private static final class Receiver extends BroadcastReceiver {
         private final DropService s;
@@ -189,6 +215,8 @@ public class DropService extends Service
         @Override public void onReceive(Context c, Intent i) {
             if (what == 0) s.onBattery(i);
             else if (what == 1) s.onUnlock();
+            else if (what == 3) s.onVolumeChanged(i);
+            else if (what == 4) Glass.warm(c, true, null);
             else s.render(); // screen on/off: the closed padlock while locked
         }
     }
@@ -311,10 +339,23 @@ public class DropService extends Service
 
     // ------------------------------------------------------- notifications
 
-    void onNotificationPosted(StatusBarNotification sbn) {
+    void onNotificationPosted(StatusBarNotification sbn,
+            android.service.notification.NotificationListenerService.RankingMap ranking) {
         Notification n = sbn.getNotification();
         Bundle x = n.extras;
         if (sbn.getPackageName().equals(getPackageName())) return;
+
+        // The dialer turns its "incoming" notification into "in call" under the same key:
+        // the card with Answer and Decline must go then, not stay for the whole call.
+        if (call != null && call.getKey().equals(sbn.getKey())) {
+            boolean incoming = Notification.CATEGORY_CALL.equals(n.category)
+                    && !x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
+            if (!incoming) {
+                call = null;
+                render();
+                return;
+            }
+        }
 
         if (isTimer(sbn)) {
             long end = n.when;
@@ -343,10 +384,32 @@ public class DropService extends Service
         CharSequence body = x.getCharSequence(Notification.EXTRA_TEXT);
         if (title == null && body == null) return;
 
+        // Only what Android itself would let interrupt: not silent ones, not during
+        // Do Not Disturb, not a quiet update of a notification that already had its card.
+        boolean again = !seenKeys.add(sbn.getKey());
+        if (seenKeys.size() > 64) seenKeys.remove(seenKeys.iterator().next());
+        if (again && (n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0) return;
+        android.service.notification.NotificationListenerService.Ranking r =
+                new android.service.notification.NotificationListenerService.Ranking();
+        if (ranking != null && ranking.getRanking(sbn.getKey(), r)) {
+            if (r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT) return;
+            if (!r.matchesInterruptionFilter() || r.isSuspended()) return;
+        }
+        // On the lock screen the drop follows the user's lock screen privacy settings.
+        boolean redact = false;
+        android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+        if (km != null && km.isKeyguardLocked()) {
+            android.content.ContentResolver cr = getContentResolver();
+            boolean show = android.provider.Settings.Secure.getInt(cr, "lock_screen_show_notifications", 1) != 0;
+            boolean all = android.provider.Settings.Secure.getInt(cr, "lock_screen_allow_private_notifications", 1) != 0;
+            if (!show || n.visibility == Notification.VISIBILITY_SECRET) return;
+            redact = km.isKeyguardSecure() && !all && n.visibility != Notification.VISIBILITY_PUBLIC;
+        }
+
         DropView.State s = new DropView.State();
         s.kind = DropView.Kind.NOTIFICATION;
-        s.title = title == null ? appLabel(sbn.getPackageName()) : title.toString();
-        s.subtitle = body == null ? "" : body.toString();
+        s.title = title == null || redact ? appLabel(sbn.getPackageName()) : title.toString();
+        s.subtitle = redact ? L.t("Nowe powiadomienie", "New notification") : body == null ? "" : body.toString();
         s.time = L.t("teraz", "now");
         s.icon = appIcon(sbn.getPackageName());
         final PendingIntent open = n.contentIntent;
@@ -354,6 +417,7 @@ public class DropService extends Service
     }
 
     void onNotificationRemoved(StatusBarNotification sbn) {
+        seenKeys.remove(sbn.getKey());
         if (call != null && call.getKey().equals(sbn.getKey())) {
             call = null;
             render();
@@ -392,6 +456,21 @@ public class DropService extends Service
 
     boolean volumeInDrop() {
         return view != null && Prefs.enabled(prefs) && Prefs.act(prefs, Prefs.ACT_VOLUME);
+    }
+
+    /** The volume moved without our keys: show the level, unless our own sliders did it. */
+    private void onVolumeChanged(Intent i) {
+        if (!volumeInDrop()) return;
+        if (SystemClock.uptimeMillis() - VolumeKeys.lastKeyAt < 400) return; // already shown for the key
+        if (ZetaPage.visible > 0 || (qs != null && qs.showing())) return;
+        int stream = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
+        int value = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1);
+        int prev = i.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1);
+        if (value < 0 || value == prev) return;
+        if (stream != android.media.AudioManager.STREAM_MUSIC && stream != android.media.AudioManager.STREAM_RING
+                && stream != android.media.AudioManager.STREAM_VOICE_CALL) return;
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        showVolume(value / (float) Math.max(1, am.getStreamMaxVolume(stream)), false);
     }
 
     void showVolume(float level, boolean vibrate) {
@@ -445,6 +524,7 @@ public class DropService extends Service
         grabLp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         grabLp.setFitInsetsTypes(0);
         grabLp.setTitle("ZetaDropGrab");
+        trusted(grabLp);
         final float[] downY = new float[1];
         final boolean[] fired = new boolean[1];
         grab.setOnTouchListener((v, e) -> {
@@ -554,6 +634,8 @@ public class DropService extends Service
     }
 
     private void showEvent(DropView.State s, long ms, Runnable onTap) {
+        shownEvents.addFirst(s.kind + "@" + SystemClock.uptimeMillis());
+        while (shownEvents.size() > 16) shownEvents.removeLast();
         event = s;
         eventAction = onTap;
         handler.removeCallbacks(endEvent);
@@ -603,9 +685,59 @@ public class DropService extends Service
         s.scale = Prefs.scale(prefs);
         s.palette = Prefs.palette(prefs);
         view.setFeel(Prefs.feel(prefs));
+        lastKind = s.kind;
         view.show(s);
         setTouchable(s.kind == DropView.Kind.MUSIC_CARD || s.kind == DropView.Kind.CALL
                 || s.kind == DropView.Kind.NOTIFICATION);
+    }
+
+    /**
+     * State for the test scripts, one zeta.key=value per line, plus a few commands:
+     *   adb shell dumpsys activity service com.zetaos.drop/.DropService
+     *   adb shell dumpsys activity service com.zetaos.drop/.DropService demo CALL
+     *   adb shell dumpsys activity service com.zetaos.drop/.DropService qs open
+     * Never any notification text, caller name or track title.
+     */
+    @Override
+    protected void dump(FileDescriptor fd, PrintWriter w, String[] args) {
+        if (args != null && args.length >= 2) {
+            try {
+                if ("demo".equals(args[0])) demo(DropView.Kind.valueOf(args[1].toUpperCase(Locale.ROOT)));
+                else if ("qs".equals(args[0]) && "open".equals(args[1])) openQs();
+                else if ("qs".equals(args[0]) && "close".equals(args[1]) && qs != null) qs.hide();
+            } catch (RuntimeException e) {
+                w.println("zeta.command.error=" + e);
+            }
+        }
+        android.content.ContentResolver cr = getContentResolver();
+        w.println("zeta.now=" + SystemClock.uptimeMillis());
+        w.println("zeta.enabled=" + Prefs.enabled(prefs));
+        w.println("zeta.kind=" + lastKind);
+        w.println("zeta.touchable=" + touchable);
+        w.println("zeta.win.drop=" + (view != null && view.isAttachedToWindow()));
+        w.println("zeta.win.grab=" + (grab != null && grab.isAttachedToWindow()));
+        w.println("zeta.qs.showing=" + (qs != null && qs.showing()));
+        if (grab != null && grab.isAttachedToWindow()) {
+            int[] at = new int[2];
+            grab.getLocationOnScreen(at);
+            w.println("zeta.grab.rect=" + at[0] + "," + at[1] + "," + (at[0] + grab.getWidth()) + "," + (at[1] + grab.getHeight()));
+            w.println("zeta.grab.touchable=" + ((grabLp.flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0));
+        }
+        String listeners = android.provider.Settings.Secure.getString(cr, "enabled_notification_listeners");
+        String services = android.provider.Settings.Secure.getString(cr,
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        w.println("zeta.listener.connected=" + (NotifListener.instance != null));
+        w.println("zeta.listener.enabled=" + (listeners != null && listeners.contains(getPackageName() + "/")));
+        w.println("zeta.keys.connected=" + VolumeKeys.connected);
+        w.println("zeta.keys.enabled=" + (services != null && services.contains(getPackageName() + "/")));
+        w.println("zeta.battery=" + level + (plugged ? ",plugged" : ",unplugged"));
+        w.println("zeta.music=" + (playing != null));
+        w.println("zeta.call=" + (call != null));
+        w.println("zeta.glass.ready=" + Glass.ready());
+        w.println("zeta.sfblur=" + Glass.sfBlur());
+        int n = 0;
+        for (String e : shownEvents) w.println("zeta.event." + (n++) + "=" + e);
+        if (qs != null) qs.dump(w);
     }
 
     private static String initials(String name) {

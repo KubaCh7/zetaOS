@@ -24,8 +24,9 @@ public class BluetoothActivity extends ZetaPage {
         bt = BluetoothAdapter.getDefaultAdapter();
         header(L.t("Ustawienia", "Settings"), "Bluetooth");
         LinearLayout g = group();
-        sw = toggleRow(g, R.drawable.g_bt, "Bluetooth", bt == null ? null : L.t("Widoczny jako ", "Visible as ") + bt.getName(),
-                bt != null && bt.isEnabled(), on -> {
+        String name = bt == null ? null : bt.getName(); // null until Bluetooth was on once
+        sw = toggleRow(g, R.drawable.g_bt, "Bluetooth", name == null ? null : L.t("Widoczny jako ", "Visible as ") + name,
+                isOn(), on -> {
                     if (bt == null) return;
                     if (on) bt.enable(); else bt.disable();
                 });
@@ -57,21 +58,33 @@ public class BluetoothActivity extends ZetaPage {
         super.onPause();
     }
 
+    /** On or on its way: so the switch does not flick back while the radio starts. */
+    private boolean isOn() {
+        if (bt == null) return false;
+        int s = bt.getState();
+        return s == BluetoothAdapter.STATE_ON || s == BluetoothAdapter.STATE_TURNING_ON;
+    }
+
     private void refresh() {
+        listing = true; // device names stay out of the test dump
         boolean on = bt != null && bt.isEnabled();
-        sw.set(on);
+        sw.set(isOn());
         list.removeAllViews();
         if (!on) { list.setVisibility(View.GONE); return; }
         list.setVisibility(View.VISIBLE);
         try {
-            for (BluetoothDevice d : bt.getBondedDevices()) {
+            java.util.Set<BluetoothDevice> bonded = bt.getBondedDevices();
+            if (bonded == null) bonded = java.util.Collections.emptySet();
+            for (BluetoothDevice d : bonded) {
                 boolean conn = false;
                 try { conn = (Boolean) d.getClass().getMethod("isConnected").invoke(d); } catch (Exception ignored) { }
                 linkRow(list, R.drawable.g_bt, d.getName() == null ? d.getAddress() : d.getName(),
                         conn ? L.t("Połączono", "Connected") : null, null, conn,
                         () -> open(Settings.ACTION_BLUETOOTH_SETTINGS));
             }
-        } catch (SecurityException ignored) { }
+        } catch (RuntimeException e) {
+            fail("bluetooth devices", e);
+        }
         if (list.getChildCount() == 0) infoRow(list, R.drawable.g_bt, L.t("Brak sparowanych", "Nothing paired"), null);
     }
 }

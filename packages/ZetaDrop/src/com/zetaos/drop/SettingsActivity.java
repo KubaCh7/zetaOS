@@ -49,7 +49,13 @@ public class SettingsActivity extends Activity implements SharedPreferences.OnSh
         medium = Typeface.create("zeta-body-medium", Typeface.NORMAL);
         semi = Typeface.create(medium, 600, false);
         bold = Typeface.create(Typeface.create("zeta-headline", Typeface.BOLD), 700, false);
-        getWindow().setBackgroundDrawable(Glass.page(this, 0x8C000000));
+        getWindow().setBackgroundDrawable(Glass.page(this));
+        if (!Glass.ready()) {
+            // First page in this process: the blurred wallpaper arrives a moment later.
+            Glass.warm(this, false, () -> {
+                if (!isDestroyed()) getWindow().setBackgroundDrawable(Glass.page(this));
+            });
+        }
         getWindow().setStatusBarColor(0);
         getWindow().setNavigationBarColor(0);
         getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE

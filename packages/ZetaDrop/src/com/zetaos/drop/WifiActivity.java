@@ -70,6 +70,7 @@ public class WifiActivity extends ZetaPage {
     }
 
     private void refresh() {
+        listing = true; // network names stay out of the test dump
         boolean on = wm.isWifiEnabled();
         sw.set(on);
         current.removeAllViews();

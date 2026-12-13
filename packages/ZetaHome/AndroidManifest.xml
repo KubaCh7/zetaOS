@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.zetaos.home"
-    android:versionCode="100"
+    android:versionCode="102"
     android:versionName="1.0">
 
     <uses-permission android:name="android.permission.READ_CALENDAR" />
@@ -35,6 +35,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Options for zetaOS Settings and the test scripts. Only callers that may write
+             secure settings (adb shell, platform-signed apps) can reach it. -->
+        <receiver
+            android:name=".HomeControl"
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS">
+            <intent-filter>
+                <action android:name="com.zetaos.home.action.OPTIONS" />
+            </intent-filter>
+        </receiver>
 
         <receiver android:name=".FirstBoot" android:exported="true">
             <intent-filter>
