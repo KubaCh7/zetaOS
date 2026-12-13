@@ -39,7 +39,8 @@ Cel: systemowy panel (ściągany z góry) znika, a panel z kropli przejmuje cał
 ## 3. Ikony w całym systemie
 
 - Nowy zestaw rysunków (mockup): grubsza linia 1,75, zaokrąglone końce, półprzezroczyste złote
-  wypełnienie, kafel z połyskiem i krawędzią. Dwa wyglądy: Złoty i Szkło.
+  wypełnienie, kafel z połyskiem i krawędzią. Trzy wyglądy do wyboru: Złoty (przezroczyste złoto),
+  Kolorowy (biały glif na kolorowym kaflu) i Szkło. Mockup oceniony jako ładny: zostają wszystkie trzy.
 - Gdzie: ekran główny i szuflada (APK), kafle panelu zetaOS (APK), pasek stanu i ikony
   Ustawień Androida (overlay SystemUI i Settings, pełny build, każda nazwa przez
   `tests/static/overlays.py`).
