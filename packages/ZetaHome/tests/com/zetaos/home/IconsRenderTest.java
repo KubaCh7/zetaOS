@@ -27,7 +27,7 @@ public class IconsRenderTest {
         R.drawable.ic_calc, R.drawable.ic_mail, R.drawable.ic_maps, R.drawable.ic_browser,
         R.drawable.ic_files, R.drawable.ic_notes, R.drawable.ic_contacts, R.drawable.ic_mic,
         R.drawable.ic_play, R.drawable.ic_bag, R.drawable.ic_radio, R.drawable.ic_download,
-        R.drawable.ic_location, R.drawable.ic_drop,
+        R.drawable.ic_weather, R.drawable.ic_walls, R.drawable.ic_flash, R.drawable.ic_drop,
     };
 
     @Test
@@ -36,9 +36,9 @@ public class IconsRenderTest {
         Ui.testAccent = Shot.GOLD;
         Ui.readAccent(a);
         Ui.init(a);
-        int cols = 11, size = 150, gap = 36, rowsPerLook = (GLYPHS.length + cols - 1) / cols;
+        int cols = 12, size = 150, gap = 36, rowsPerLook = (GLYPHS.length + cols - 1) / cols;
         int w = gap + cols * (size + gap), lookH = rowsPerLook * (size + gap) + 70;
-        String[] looks = {"drop", "apple", "glass", "dark"};
+        String[] looks = {"gold", "color", "glass"};
         Bitmap wall = Shot.wallpaper();
         Bitmap out = Bitmap.createBitmap(w, looks.length * lookH + gap, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
@@ -58,7 +58,7 @@ public class IconsRenderTest {
                 d.draw(c);
             }
         }
-        DropIcon.setStyle("drop");
+        DropIcon.setStyle("gold");
         Shot.save(out, "icons_sheet");
     }
 }

@@ -127,7 +127,7 @@ public class HomeActivity extends Activity {
         super.onCreate(savedInstanceState);
         Ui.readAccent(this);
         Ui.init(this);
-        DropIcon.setStyle(getSharedPreferences("home", MODE_PRIVATE).getString("icons", "drop"));
+        DropIcon.setStyle(getSharedPreferences("home", MODE_PRIVATE).getString("icons", "gold"));
         loadGlass(false);
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -553,12 +553,12 @@ public class HomeActivity extends Activity {
     /** Long press on an empty spot: icon look, wallpaper, drop settings. */
     private boolean homeMenu(View anchor) {
         if (editing) { stopEditing(); return true; }
-        String[] looks = {"drop", "apple", "glass", "dark"};
-        String[] names = {L.t("Ikony: Kropla (złote)", "Icons: Drop (gold)"), L.t("Ikony: Apple (kolorowe)", "Icons: Apple (color)"),
-                L.t("Ikony: Szkło (liquid glass)", "Icons: Glass (liquid glass)"), L.t("Ikony: Ciemne", "Icons: Dark")};
+        String[] looks = {"gold", "color", "glass"};
+        String[] names = {L.t("Ikony: Złote", "Icons: Gold"), L.t("Ikony: Kolorowe", "Icons: Color"),
+                L.t("Ikony: Szkło", "Icons: Glass")};
         String cur = DropIcon.styleName();
         List<GlassMenu.Entry> e = new ArrayList<>();
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < looks.length; i++) {
             final String look = looks[i];
             e.add(new GlassMenu.Entry(names[i], () -> setIconStyle(look)).checked(look.equals(cur)));
         }

@@ -23,7 +23,7 @@ public class IconCacheTest {
     @After
     public void tearDown() {
         DropIcon.noCache = false;
-        DropIcon.setStyle("drop");
+        DropIcon.setStyle("gold");
     }
 
     private static Bitmap draw(Drawable d, int size) {
@@ -39,7 +39,7 @@ public class IconCacheTest {
     @Test
     public void cachedIconLooksTheSame() {
         Context c = RuntimeEnvironment.getApplication();
-        for (String look : new String[] {"drop", "apple", "dark"}) {
+        for (String look : new String[] {"gold", "color", "glass"}) {
             DropIcon.setStyle(look);
             int[] glyphs = {R.drawable.ic_phone, R.drawable.ic_camera, R.drawable.ic_settings};
             for (int g : glyphs) {

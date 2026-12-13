@@ -155,14 +155,14 @@ am)
         if [ -n "$DK" ]; then
             [ "$S" = nodock ] || put dock "$DK"
             if [ "$DK" = true ]; then D1=1; else D1=0; fi
-            echo "Broadcast completed: result=-1, data=\"icons=$(get icons drop);dock=$D1\""
+            echo "Broadcast completed: result=-1, data=\"icons=$(get icons gold);dock=$D1\""
             exit 0
         fi
         case "$V" in
-            drop|apple|glass|dark)
+            gold|color|glass)
                 [ "$S" = badstyle ] || put icons "$V"
                 echo "Broadcast completed: result=-1, data=\"icons=$V;dock=0\"" ;;
-            *) echo "Broadcast completed: result=0, data=\"icons=$(get icons drop);dock=0\"" ;;
+            *) echo "Broadcast completed: result=0, data=\"icons=$(get icons gold);dock=0\"" ;;
         esac ;;
     esac ;;
 dumpsys)
@@ -195,7 +195,7 @@ dumpsys)
         if [ "$S" = oldcode ]; then echo "    zeta.src=0000000000000000"; else echo "    zeta.src=${ZT_SRC_HOME:-}"; fi
         if [ "$(get top "")" = com.zetaos.home/.HomeActivity ]; then echo "    zeta.resumed=true"; else echo "    zeta.resumed=false"; fi
         echo "    zeta.locale=en-US"
-        echo "    zeta.icons=$(get icons drop)"
+        echo "    zeta.icons=$(get icons gold)"
         if [ "$S" = noglass ]; then echo "    zeta.glass.ready=false"; else echo "    zeta.glass.ready=true"; fi
         echo "    zeta.home.visible=$(get homevis true)"
         echo "    zeta.drawer.open=$(get drawer false)"

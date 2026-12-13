@@ -183,8 +183,8 @@ public class HomeRenderTest {
     }
 
     @Test
-    public void fourIconLooks() {
-        for (String look : new String[] {"drop", "apple", "glass", "dark"}) {
+    public void threeIconLooks() {
+        for (String look : new String[] {"gold", "color", "glass"}) {
             prefs("icons", look);
             HomeActivity a = start();
             assertEquals(look, DropIcon.styleName());
@@ -661,7 +661,7 @@ public class HomeRenderTest {
         assertTrue(d, d.contains("zeta.drawer.open=false"));
         assertTrue(d, d.contains("zeta.glass.ready=true"));
         assertTrue(d, d.contains("zeta.home.visible=true"));
-        assertTrue(d, d.contains("zeta.icons=drop"));
+        assertTrue(d, d.contains("zeta.icons=gold"));
         assertTrue(d, d.contains("zeta.cell.4=Clock|"));
         // The fingerprint the phone tests compare with the repository: the app must report
         // the one tools/build_apk.sh wrote for these sources.

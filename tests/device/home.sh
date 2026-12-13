@@ -57,15 +57,15 @@ sleep 1
 is "po powrocie szuflada jest zamknieta" false "$(zhome | zval drawer.open)"
 is "po powrocie ekran glowny jest widoczny" true "$(zhome | zval home.visible)"
 
-# Cztery style ikon, przelaczane tak jak robia to Ustawienia.
-for S in drop apple glass dark; do
+# Trzy style ikon, przelaczane tak jak robia to Ustawienia.
+for S in gold color glass; do
     R="$(am broadcast -n com.zetaos.home/.HomeControl -a com.zetaos.home.action.OPTIONS --es icons "$S" 2>&1)"
     has "styl ikon $S: polecenie przyjete" "$R" "icons=$S"
     sleep 2
     is "styl ikon $S: ekran przebudowany" "$S" "$(zhome | zval icons)"
     shot "icons_$S"
 done
-am broadcast -n com.zetaos.home/.HomeControl -a com.zetaos.home.action.OPTIONS --es icons "${STYLE0:-drop}" > /dev/null 2>&1
+am broadcast -n com.zetaos.home/.HomeControl -a com.zetaos.home.action.OPTIONS --es icons "${STYLE0:-gold}" > /dev/null 2>&1
 R="$(am broadcast -n com.zetaos.home/.HomeControl -a com.zetaos.home.action.OPTIONS --es icons bzdura 2>&1)"
 has "nieznany styl ikon jest odrzucany" "$R" "result=0"
 sleep 1

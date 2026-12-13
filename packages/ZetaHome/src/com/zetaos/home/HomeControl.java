@@ -18,11 +18,11 @@ import android.content.SharedPreferences;
 public class HomeControl extends BroadcastReceiver {
     static final String ACTION = "com.zetaos.home.action.OPTIONS";
 
-    /** One of drop, apple, glass, dark; null for anything else. */
+    /** One of gold, color, glass; null for anything else. */
     static String icons(String v) {
         if (v == null) return null;
         switch (v) {
-            case "drop": case "apple": case "glass": case "dark": return v;
+            case "gold": case "color": case "glass": return v;
             default: return null;
         }
     }
@@ -49,7 +49,7 @@ public class HomeControl extends BroadcastReceiver {
             if (i.hasExtra("icons")) {
                 String v = icons(i.getStringExtra("icons"));
                 if (v == null) ok = false;
-                else if (!v.equals(p.getString("icons", "drop"))) {
+                else if (!v.equals(p.getString("icons", "gold"))) {
                     p.edit().putString("icons", v).commit();
                     changed = true;
                 }
@@ -75,7 +75,7 @@ public class HomeControl extends BroadcastReceiver {
             HomeActivity a = HomeActivity.current();
             boolean dock = a != null && a.layout != null ? a.layout.dockOn : p.getBoolean("dock_on", false);
             setResultCode(ok ? Activity.RESULT_OK : Activity.RESULT_CANCELED);
-            setResultData("icons=" + p.getString("icons", "drop") + ";dock=" + (dock ? 1 : 0));
+            setResultData("icons=" + p.getString("icons", "gold") + ";dock=" + (dock ? 1 : 0));
         }
     }
 }
