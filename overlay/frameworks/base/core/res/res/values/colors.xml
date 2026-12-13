@@ -6,4 +6,17 @@
     <color name="background_floating_device_default_dark">#FF1C1C1E</color>
     <color name="primary_device_default_dark">#FF000000</color>
     <color name="primary_dark_device_default_dark">#FF000000</color>
+
+    <!-- Android's Settings and LineageParts pages: black like the zetaOS pages, not blue-grey. -->
+    <color name="primary_dark_device_default_settings">#FF000000</color>
+    <color name="primary_device_default_settings">#FF000000</color>
+    <!-- Apps on the plain Material theme: the same black page and dark card. -->
+    <color name="background_material_dark">#FF000000</color>
+    <color name="background_floating_material_dark">#FF1C1C1E</color>
+    <!-- Filled buttons: a dark pill instead of light grey. -->
+    <color name="button_material_dark">#FF2C2C2E</color>
+    <!-- Faint dividers, as in the zetaOS pages. -->
+    <color name="list_divider_color_dark">#1FFFFFFF</color>
+    <!-- The knob of a switched-off switch: near white, like the zetaOS toggle. -->
+    <color name="switch_thumb_normal_material_dark">#FFF2F2F2</color>
 </resources>

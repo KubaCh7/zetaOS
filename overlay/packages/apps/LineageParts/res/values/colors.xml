@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Companion to the zetaOS switch track, as in Settings. -->
+<resources>
+    <color name="switchbar_switch_track_tint">#38FFFFFF</color>
+</resources>

@@ -28,6 +28,7 @@ TARGETS = [
     ('overlay/frameworks/base/packages/SystemUI/res', 'android_frameworks_base', 'packages/SystemUI/res', False),
     ('overlay/frameworks/base/packages/SettingsLib/res', 'android_frameworks_base', 'packages/SettingsLib/res', False),
     ('overlay/packages/apps/Settings/res', 'android_packages_apps_Settings', 'res', False),
+    ('overlay/packages/apps/LineageParts/res', 'android_packages_apps_LineageParts', 'res', False),
     ('overlay/packages/apps/Trebuchet/quickstep/res', 'android_packages_apps_Trebuchet', 'quickstep/res', False),
     ('overlay/packages/apps/Trebuchet/res', 'android_packages_apps_Trebuchet', 'res', False),
     ('overlay/packages/inputmethods/LatinIME/java/res', 'android_packages_inputmethods_LatinIME', 'java/res', False),
@@ -116,6 +117,19 @@ def base_values(repo, res, qualifier):
     return out if got else set()
 
 
+_fw_attrs = []
+
+
+def framework_attrs():
+    """Nazwy atrybutow motywu z attrs.xml frameworka; None bez sieci."""
+    if not _fw_attrs:
+        p = fetch('android_frameworks_base', 'core/res/res/values/attrs.xml')
+        if not p:
+            return None
+        _fw_attrs.append({el.get('name') for el in ET.parse(p).getroot().iter('attr') if el.get('name')})
+    return _fw_attrs[0]
+
+
 def base_file(repo, res, kind, name):
     """True gdy pakiet ma plik zasobu tego rodzaju i nazwy, None bez sieci."""
     for d in DIRS.get(kind, [kind]):
@@ -134,7 +148,7 @@ def run():
         if not os.path.isdir(top):
             continue
         values_cache = {}
-        own, wanted, files, refs = set(), [], [], []
+        own, wanted, files, refs, attrs = set(), [], [], [], []
         for sub in sorted(os.listdir(top)):
             kind = sub.split('-')[0]
             for f in sorted(os.listdir(os.path.join(top, sub))):
@@ -142,6 +156,10 @@ def run():
                 path = os.path.join(top, sub, f)
                 text = open(path, 'rb').read()
                 if f.endswith('.xml'):
+                    for m in re.finditer(rb'"\?(android:)?attr/([A-Za-z0-9_]+)"', text):
+                        # w pakiecie innym niz framework ?attr/x to atrybut biblioteki, nie Androida
+                        if m.group(1) or repo == 'android_frameworks_base' and res == 'core/res/res':
+                            attrs.append((rel, m.group(2).decode()))
                     for m in re.finditer(rb'"@(\*?android:)?(color|dimen|drawable|bool|integer|string|style|layout|anim|interpolator|id|attr|fraction|array)/([A-Za-z0-9_.]+)"', text):
                         if not m.group(1):
                             refs.append((rel, m.group(2).decode(), m.group(3).decode().replace('.', '_')))
@@ -199,6 +217,14 @@ def run():
                     continue
             check('%s: odwolanie @%s/%s wskazuje na istniejacy zasob' % (rel, typ, name), ok,
                   'takiego zasobu nie ma ani w pakiecie, ani w overlayu')
+        if attrs:
+            fw = framework_attrs()
+            for rel, name in sorted(set(attrs)):
+                if fw is None:
+                    offline.append(rel)
+                    continue
+                check('%s: atrybut motywu ?attr/%s istnieje w Androidzie 11' % (rel, name), name in fw,
+                      'framework nie ma takiego atrybutu')
 
 
 run()

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark keyboard: gold where Android uses teal. -->
+<resources>
+    <color name="highlight_color_lxx_dark">#FFF2D18F</color>
+    <color name="gesture_trail_color_lxx_dark">#FFF2D18F</color>
+    <color name="sliding_key_input_preview_color_lxx_dark">#B3F2D18F</color>
+    <color name="key_background_pressed_lxx_dark">#33F2D18F</color>
+    <color name="auto_correct_color_lxx_dark">#FFF2D18F</color>
+</resources>

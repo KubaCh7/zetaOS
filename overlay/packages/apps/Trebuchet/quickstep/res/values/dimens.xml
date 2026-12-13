@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swipe up and hold opens recents a little sooner (speeds are dp per ms).
+     Stock: 0.0285dp, 0.285dp, 36dp. If a slow swipe home starts opening recents, go back. -->
+<resources>
+    <dimen name="motion_pause_detector_speed_very_slow">0.04dp</dimen>
+    <dimen name="motion_pause_detector_speed_somewhat_fast">0.34dp</dimen>
+    <dimen name="motion_pause_detector_min_displacement_from_app">30dp</dimen>
+</resources>

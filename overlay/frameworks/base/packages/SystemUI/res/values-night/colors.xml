@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notifications as dark drop cards. -->
+<!-- Notifications as dark drop cards. Night only: in light theme the text colours are
+     computed for Android's white card, so the card must stay white there. The colour has
+     to be opaque: SystemUI computes text contrast against it. -->
 <resources>
-    <color name="notification_material_background_color">#FF0E0E10</color>
-    <color name="notification_material_background_dark_color">#FF0E0E10</color>
+    <color name="notification_material_background_color">#FF1C1C1E</color>
+    <!-- The slab behind a group of notifications: faint glass over the blurred shade. -->
+    <color name="notification_shade_background_color">#1FFFFFFF</color>
 </resources>

@@ -3,4 +3,7 @@
     <!-- Gold from the Figma rows. Darker shade on light theme for contrast. -->
     <color name="accent_device_default_dark">#FFF2D18F</color>
     <color name="accent_device_default_light">#FF8A6420</color>
+    <!-- Apps on the plain Material theme take their accent from these two (Lineage: teal). -->
+    <color name="material_deep_teal_200">#FFF2D18F</color>
+    <color name="material_deep_teal_500">#FF8A6420</color>
 </resources>

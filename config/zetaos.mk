@@ -35,6 +35,10 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     vendor/zetaos/permissions/default-permissions-zetaos.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-zetaos.xml
 
+# Kropla keeps running: on the power-save whitelist it may start its service after boot.
+PRODUCT_COPY_FILES += \
+    vendor/zetaos/permissions/zetaos-sysconfig.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/sysconfig/zetaos-sysconfig.xml
+
 # Liquid glass: SurfaceFlinger blurs behind the shade, quick settings and zetaOS panels.
 # Too slow on a given device? adb shell setprop persist.sys.sf.disable_blurs 1, then reboot.
 PRODUCT_PRODUCT_PROPERTIES += \

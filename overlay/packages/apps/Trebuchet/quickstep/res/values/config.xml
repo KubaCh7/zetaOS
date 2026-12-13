@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Recents keeps five screenshots ready instead of three (about 10 MB each). -->
+    <integer name="recentsThumbnailCacheSize">5</integer>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zetaOS: flat 20dp round thumb, 4dp inside the 28dp track. Dark on the accent when on. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
+        <selector>
+            <item android:state_enabled="true" android:state_checked="true">
+                <shape android:shape="oval">
+                    <solid android:color="?attr/colorBackground" />
+                    <size android:width="20dp" android:height="20dp" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="oval"
+                       android:tint="?attr/colorSwitchThumbNormal">
+                    <solid android:color="@color/white" />
+                    <size android:width="20dp" android:height="20dp" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</layer-list>

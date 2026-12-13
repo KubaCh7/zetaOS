@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark Settings: the same dark card as the zetaOS pages instead of Android's greys. -->
+<resources>
+    <color name="homepage_accessibility_background">#FF1C1C1E</color>
+    <color name="homepage_support_background">#FF1C1C1E</color>
+    <color name="search_bar_background">#FF1C1C1E</color>
+    <color name="dialog_background">#FF1C1C1E</color>
+    <color name="contextual_card_background">#FF1C1C1E</color>
+    <color name="contextual_card_stroke_color">#1FFFFFFF</color>
+    <color name="switchbar_switch_track_tint">#26000000</color>
+</resources>

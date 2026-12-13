@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kropla may start its service from the background (after boot, after an update) and is
+     not stopped when the phone idles. It does not make the process unkillable. -->
+<config>
+    <allow-in-power-save package="com.zetaos.drop" />
+</config>
