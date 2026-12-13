@@ -370,6 +370,74 @@ public class HomeRenderTest {
         Shot.settle();
     }
 
+    /** Holding the finger still a moment after the menu opened picks the icon up too. */
+    @Test
+    public void holdingStillAfterTheMenuPicksTheIconUp() {
+        HomeActivity a = start();
+        View icon = cell(a, "Clock");
+        int[] l = onScreen(icon);
+        float x = l[0] + icon.getWidth() / 2f, y = l[1] + icon.getHeight() / 2f;
+        long down = SystemClock.uptimeMillis();
+        touch(a, down, MotionEvent.ACTION_DOWN, x, y);
+        Shot.advance(700);
+        assertNotNull("the menu is open first", a.menu);
+        assertEquals("not yet picked up", 0, a.dragStarts);
+        Shot.advance(500);
+        assertEquals("resting the finger picks the icon up", 1, a.dragStarts);
+        assertNull(a.menu);
+        touch(a, down, MotionEvent.ACTION_UP, x, y);
+        Shot.settle();
+    }
+
+    /** Edit mode, as on iPhone: icons wiggle, touch and move drags at once, a tap opens nothing. */
+    @Test
+    public void editModeDragsAtOnceAndTapsOpenNothing() {
+        prefs("pages", "[[\"" + CALC + "\"]]");
+        HomeActivity a = start();
+        a.startEditing();
+        Shot.settle();
+        assertTrue(a.editing);
+        View icon = cell(a, "Clock");
+        View cellView = (View) icon.getParent();
+        Shot.advance(200);
+        assertTrue("icons wiggle", cellView.getRotation() != 0f);
+        Shot.save(Shot.render(a, wall), "home_editing");
+        int[] l = onScreen(icon);
+        float x = l[0] + icon.getWidth() / 2f, y = l[1] + icon.getHeight() / 2f;
+
+        // a tap launches nothing
+        long down = SystemClock.uptimeMillis();
+        touch(a, down, MotionEvent.ACTION_DOWN, x, y);
+        Shot.advance(50);
+        touch(a, down, MotionEvent.ACTION_UP, x, y);
+        Shot.settle();
+        assertNull("no app started from edit mode",
+                org.robolectric.Shadows.shadowOf(a).getNextStartedActivity());
+
+        // touch and move: the icon comes along, no long press needed, the page does not swipe
+        down = SystemClock.uptimeMillis();
+        touch(a, down, MotionEvent.ACTION_DOWN, x, y);
+        int slop = ViewConfiguration.get(a).getScaledTouchSlop();
+        for (int i = 1; i <= 4; i++) {
+            Shot.advance(16);
+            touch(a, down, MotionEvent.ACTION_MOVE, x - i * slop, y);
+        }
+        assertEquals(1, a.dragStarts);
+        assertEquals(0, a.pager.getScrollX());
+        touch(a, down, MotionEvent.ACTION_UP, x - 4 * slop, y);
+        Shot.settle();
+
+        // Back ends edit mode and the wiggle stops
+        a.onBackPressed();
+        Shot.settle();
+        assertFalse(a.editing);
+        assertEquals(0f, ((View) cell(a, "Clock").getParent()).getRotation(), 0f);
+        StringWriter sw = new StringWriter();
+        a.dump("", null, new PrintWriter(sw, true), new String[] {"--zeta"});
+        assertTrue(sw.toString(), sw.toString().contains("zeta.edit=false"));
+        assertTrue(sw.toString(), sw.toString().contains("zeta.drag.starts=1"));
+    }
+
     /** Without a menu open the same move is still a page swipe. */
     @Test
     public void aPlainSidewaysMoveStillTurnsThePage() {

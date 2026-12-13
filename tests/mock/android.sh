@@ -123,6 +123,12 @@ input)
         elif [ "$(get pages 2)" -gt 1 ]; then
             if [ "$X2" -lt "$X1" ]; then put page 1; else put page 0; fi
         fi ;;
+    "draganddrop "*)
+        # przeciagniecie zamienia dwie pierwsze ikony; w scenariuszu nodrag ikona nie reaguje
+        if [ "$S" != nodrag ] && [ "$(get top "")" = com.zetaos.home/.HomeActivity ]; then
+            put dragn $(( $(get dragn 0) + 1 ))
+            if [ "$(get order "Phone|Messages")" = "Phone|Messages" ]; then put order "Messages|Phone"; else put order "Phone|Messages"; fi
+        fi ;;
     "tap "*)
         if [ "$(get qs false)" = true ] && [ "$S" != notorch ]; then
             if [ "$(get torch false)" = true ]; then put torch false; else put torch true; fi
@@ -199,7 +205,12 @@ dumpsys)
         echo "    zeta.pages=$(get pages 2)"
         echo "    zeta.dock.on=$(get dock false)"
         if [ "$(get dock false)" = true ]; then echo "    zeta.dock.items=4"; else echo "    zeta.dock.items=0"; fi
-        echo "    zeta.card.rect=2,20,14,60" ;;
+        echo "    zeta.card.rect=2,20,14,60"
+        echo "    zeta.drag.starts=$(get dragn 0)"
+        echo "    zeta.drag.refused=0"
+        O="$(get order "Phone|Messages")"
+        echo "    zeta.cell.0=${O%%|*}|1,100,4,103"
+        echo "    zeta.cell.1=${O#*|}|6,100,9,103" ;;
     "activity service")
         if [ "$S" = nodrop ]; then echo "No services match: com.zetaos.drop/.DropService"; exit 0; fi
         case "$4 $5" in

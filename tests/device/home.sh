@@ -83,6 +83,40 @@ shot dock
 sleep 2
 is "dock wraca do stanu sprzed testu" "${DOCK0:-false}" "$(zhome | zval dock.on)"
 
+# Przeciaganie ikony palcem: przytrzymanie i przesuniecie (jak czlowiek), pierwsza ikona za druga.
+# Potem z powrotem, zeby nie zmieniac ukladu. Sprawdza caly lancuch na prawdziwym telefonie.
+cellname() { echo "$1" | sed -n "s/^ *zeta\.cell\.$2=\([^|]*\)|.*/\1/p" | head -1; }
+cellrect() { echo "$1" | sed -n "s/^ *zeta\.cell\.$2=[^|]*|//p" | head -1; }
+input keyevent KEYCODE_HOME
+sleep 1
+Z="$(zhome)"
+N0="$(cellname "$Z" 0)"; N1="$(cellname "$Z" 1)"; R0="$(cellrect "$Z" 0)"; R1="$(cellrect "$Z" 1)"
+case "$R0|$R1" in
+    *,*,*,*"|"*,*,*,*)
+        rect "$R0"; X0=$(( (RL + RR) / 2 )); Y0=$(( (RT + RB) / 2 )); L0=$RL
+        rect "$R1"; X1=$(( (RL + RR) / 2 )); Y1=$(( (RT + RB) / 2 )); A1=$(( RR + 6 ))
+        S0="$(echo "$Z" | zval drag.starts)"
+        input draganddrop "$X0" "$Y0" "$A1" "$Y1" 1500
+        sleep 2
+        Z="$(zhome)"
+        if [ "$(echo "$Z" | zval drag.starts)" = "$S0" ]; then
+            bad "przytrzymanie i przesuniecie podnosi ikone" "ikona nie poprosila o przeciaganie"
+        elif [ "$(echo "$Z" | zval drag.refused)" != 0 ] && [ -n "$(echo "$Z" | zval drag.refused)" ]; then
+            bad "przytrzymanie i przesuniecie podnosi ikone" "system odmowil przeciagania (drag.refused=$(echo "$Z" | zval drag.refused))"
+        else
+            ok "przytrzymanie i przesuniecie podnosi ikone"
+        fi
+        is "upuszczona ikona trafia na nowe miejsce" "$N1|$N0" "$(cellname "$Z" 0)|$(cellname "$Z" 1)"
+        # z powrotem: druga ikona przed pierwsza
+        Z2="$(zhome)"; rect "$(cellrect "$Z2" 1)"; XB=$(( (RL + RR) / 2 )); YB=$(( (RT + RB) / 2 ))
+        input draganddrop "$XB" "$YB" $(( L0 - 6 )) "$Y0" 1500
+        sleep 2
+        is "uklad wraca do stanu sprzed testu" "$N0|$N1" "$(cellname "$(zhome)" 0)|$(cellname "$(zhome)" 1)" ;;
+    *) warn "przytrzymanie i przesuniecie podnosi ikone" "brak polozenia dwoch pierwszych ikon" ;;
+esac
+input keyevent KEYCODE_HOME
+sleep 1
+
 # Strony: przesuniecie w bok, jesli jest wiecej niz jedna.
 P="$(zhome | zval pages)"
 if [ "${P:-1}" -gt 1 ]; then

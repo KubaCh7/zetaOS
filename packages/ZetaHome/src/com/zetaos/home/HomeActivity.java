@@ -79,7 +79,12 @@ public class HomeActivity extends Activity {
     FrameLayout folderScrim;           // the open folder card, if any
     private View menuCell;             // the icon whose menu is open: moving the finger drags it
     private boolean dragging;
-    int dragStarts; // how many times an icon asked the system for a drag (for the tests)
+    int dragStarts;  // how many times an icon asked the system for a drag (for the tests)
+    int dragRefused; // how many of those the system refused
+    /** Edit mode, as on iPhone: icons wiggle and follow the finger at once, taps open nothing. */
+    boolean editing;
+    private View doneChip;
+    private final List<android.animation.Animator> wiggles = new ArrayList<>();
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     LinearLayout card;
     FrameLayout drawer;
@@ -110,6 +115,7 @@ public class HomeActivity extends Activity {
         final int page, index;  // page: HomeLayout.DOCK, 0 for the first page, 1.. for the others
         final String component; // a pinned app, or null for a slot or a folder
         final String[] packages;
+        boolean isFolder;
 
         CellInfo(int page, int index, String component, String... packages) {
             this.page = page; this.index = index; this.component = component; this.packages = packages;
@@ -411,34 +417,102 @@ public class HomeActivity extends Activity {
         }
     }
 
-    /** Icons sink a little under the finger and spring back. */
+    /** How long a finger may rest on an icon whose menu is open before the icon comes along. */
+    private static final int HOLD_TO_PICK_UP_MS = 450;
+
+    /**
+     * Icons sink a little under the finger and spring back. Picking an icon up works three ways,
+     * like on iPhone and One UI: hold until the menu opens and move the finger; hold a moment
+     * longer without moving; or, in edit mode, just touch and move.
+     */
     private void pressable(View v) {
         final float[] down = new float[2];
         final int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        final Runnable[] hold = new Runnable[1];
+        final boolean[] tried = new boolean[1]; // one pick-up per touch, even if the system says no
         v.setOnTouchListener((view, e) -> {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    tried[0] = false;
                     down[0] = e.getRawX();
                     down[1] = e.getRawY();
+                    if (editing && view.getParent() != null) {
+                        view.getParent().requestDisallowInterceptTouchEvent(true); // no page swipe from an icon
+                    }
                     view.animate().scaleX(0.88f).scaleY(0.88f).setDuration(110)
                             .setInterpolator(EASE).start();
+                    // The menu opens at the long press; resting the finger a bit longer picks the icon up.
+                    hold[0] = () -> { if (menuCell == view && !dragging && !tried[0]) { tried[0] = true; startDrag(view); } };
+                    ui.postDelayed(hold[0], android.view.ViewConfiguration.getLongPressTimeout() + HOLD_TO_PICK_UP_MS);
                     break;
                 case MotionEvent.ACTION_MOVE:
+                    boolean moved = Math.abs(e.getRawX() - down[0]) > slop || Math.abs(e.getRawY() - down[1]) > slop;
+                    if (moved && hold[0] != null && menuCell != view) { ui.removeCallbacks(hold[0]); hold[0] = null; }
                     // The long press opened this icon's menu and the finger is still down:
-                    // moving it picks the icon up.
-                    if (menuCell == view && (Math.abs(e.getRawX() - down[0]) > slop
-                            || Math.abs(e.getRawY() - down[1]) > slop)) {
-                        startDrag(view);
-                    }
+                    // moving it picks the icon up. In edit mode moving is enough.
+                    if (moved && !tried[0] && (menuCell == view || editing)) { tried[0] = true; startDrag(view); }
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    if (hold[0] != null) { ui.removeCallbacks(hold[0]); hold[0] = null; }
                     view.animate().scaleX(1f).scaleY(1f).setDuration(320)
                             .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start();
+                    if (editing) {
+                        // A tap in edit mode opens nothing, except a folder.
+                        if (e.getActionMasked() == MotionEvent.ACTION_UP && !dragging
+                                && view.getTag() instanceof CellInfo && ((CellInfo) view.getTag()).isFolder) {
+                            view.performClick();
+                        }
+                        return true;
+                    }
                     break;
             }
-            return false;
+            return editing; // in edit mode the icon's own click and long press stay quiet
         });
+    }
+
+    /** Edit mode on: icons wiggle, a "Gotowe" chip ends it (so do Back, Home and a tap on empty space). */
+    void startEditing() {
+        if (editing) return;
+        closeMenu(false);
+        closeFolder(false);
+        editing = true;
+        if (doneChip == null) {
+            TextView t = Ui.text(this, L.t("Gotowe", "Done"), 15, Color.BLACK, Ui.semi());
+            t.setGravity(Gravity.CENTER);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(Ui.ACCENT);
+            g.setCornerRadius(Ui.uf(18));
+            t.setBackground(g);
+            t.setPadding(Ui.u(18), 0, Ui.u(18), 0);
+            t.setOnClickListener(x -> stopEditing());
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.u(36),
+                    Gravity.TOP | Gravity.END);
+            lp.topMargin = insetTop + Ui.u(8);
+            lp.rightMargin = Ui.u(20);
+            root.addView(t, lp);
+            doneChip = t;
+        }
+        doneChip.setVisibility(View.VISIBLE);
+        rebuildPages(); // cells are built again with the wiggle
+    }
+
+    void stopEditing() {
+        if (!editing) return;
+        editing = false;
+        if (doneChip != null) doneChip.setVisibility(View.GONE);
+        rebuildPages();
+    }
+
+    /** The small iPhone-style wiggle, a little out of step from icon to icon. */
+    private void wiggle(View cell, int i) {
+        android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofFloat(cell, View.ROTATION, -1.6f, 1.6f);
+        a.setDuration(130 + (i % 3) * 12);
+        a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        a.setStartDelay((i * 37) % 120);
+        a.start();
+        wiggles.add(a);
     }
 
     /**
@@ -469,6 +543,7 @@ public class HomeActivity extends Activity {
 
     /** Long press on an empty spot: icon look, wallpaper, drop settings. */
     private boolean homeMenu(View anchor) {
+        if (editing) { stopEditing(); return true; }
         String[] looks = {"drop", "apple", "glass", "dark"};
         String[] names = {L.t("Ikony: Kropla (złote)", "Icons: Drop (gold)"), L.t("Ikony: Apple (kolorowe)", "Icons: Apple (color)"),
                 L.t("Ikony: Szkło (liquid glass)", "Icons: Glass (liquid glass)"), L.t("Ikony: Ciemne", "Icons: Dark")};
@@ -479,6 +554,7 @@ public class HomeActivity extends Activity {
             e.add(new GlassMenu.Entry(names[i], () -> setIconStyle(look)).checked(look.equals(cur)));
         }
         e.add(GlassMenu.Entry.divider());
+        e.add(new GlassMenu.Entry(L.t("Edytuj ekran główny", "Edit home screen"), this::startEditing));
         e.add(new GlassMenu.Entry(layout.dockOn ? L.t("Wyłącz dock", "Turn the dock off") : L.t("Włącz dock", "Turn the dock on"),
                 () -> setDock(!layout.dockOn)));
         e.add(new GlassMenu.Entry(L.t("Tapeta", "Wallpaper"), () -> start(Intent.createChooser(
@@ -495,6 +571,7 @@ public class HomeActivity extends Activity {
         List<GlassMenu.Entry> e = new ArrayList<>();
         if (onHome && cell.getTag() instanceof CellInfo && folderScrim == null) {
             final CellInfo ci = (CellInfo) cell.getTag();
+            e.add(new GlassMenu.Entry(L.t("Edytuj ekran główny", "Edit home screen"), this::startEditing));
             e.add(new GlassMenu.Entry(L.t("Usuń z ekranu głównego", "Remove from home"),
                     () -> removeFromHome(ci.page, ci.index)));
         } else if (!onHome && component != null) {
@@ -606,6 +683,7 @@ public class HomeActivity extends Activity {
         }
         if (menuWasOpen || (menu != null && menu.showing())) { closeMenu(true); menuWasOpen = false; return; }
         if (folderScrim != null) { closeFolder(true); return; }
+        if (editing) { stopEditing(); return; }
         if (alreadyHome && !drawerOpen) pager.goTo(0, true);
         closeDrawer();
     }
@@ -614,6 +692,7 @@ public class HomeActivity extends Activity {
     public void onBackPressed() {
         if (menu != null && menu.showing()) closeMenu(true);
         else if (folderScrim != null) closeFolder(true);
+        else if (editing) stopEditing();
         else if (drawerOpen) closeDrawer(); // a home screen never finishes
         else if (pager.page() > 0) pager.goTo(0, true);
     }
@@ -655,6 +734,9 @@ public class HomeActivity extends Activity {
         z(w, prefix, "dock.on", layout.dockOn);
         z(w, prefix, "dock.items", layout.dock.size());
         z(w, prefix, "folder.open", folderScrim != null);
+        z(w, prefix, "edit", editing);
+        z(w, prefix, "drag.starts", dragStarts);
+        z(w, prefix, "drag.refused", dragRefused);
         z(w, prefix, "card.rect", rectOf(card));
         z(w, prefix, "pill.rect", rectOf(homePill));
         z(w, prefix, "sheet.rect", rectOf(sheet));
@@ -700,6 +782,7 @@ public class HomeActivity extends Activity {
         pager = new Pager(this);
         pager.addView(first);
         first.setOnLongClickListener(this::homeMenu);
+        first.setOnClickListener(v -> stopEditing()); // a tap on empty space ends edit mode
         pager.setListener(p -> updateDots());
         col.addView(pager, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -840,7 +923,9 @@ public class HomeActivity extends Activity {
             cell.addView(t, lp);
         }
         cell.setContentDescription(name);
-        cell.setTag(new CellInfo(container, index, it.isFolder() || it.isSlot() ? null : it.key, packagesOf(it)));
+        CellInfo info = new CellInfo(container, index, it.isFolder() || it.isSlot() ? null : it.key, packagesOf(it));
+        info.isFolder = it.isFolder();
+        cell.setTag(info);
         if (it.isFolder()) {
             cell.setOnClickListener(v -> openFolder(container, index));
             cell.setOnLongClickListener(v -> folderMenu(v));
@@ -855,6 +940,7 @@ public class HomeActivity extends Activity {
             cell.setOnLongClickListener(v -> appMenu(v, cn.getPackageName(), it.key, true));
         }
         pressable(cell);
+        if (editing && size != 60) wiggle(cell, index + container * 7);
         return cell;
     }
 
@@ -1315,6 +1401,8 @@ public class HomeActivity extends Activity {
 
     /** Builds every icon again from the layout: first page, other pages, dock. */
     void rebuildPages() {
+        for (android.animation.Animator a : wiggles) a.cancel();
+        wiggles.clear();
         closeMenu(false); // its icon is about to be replaced
         closeFolder(false);
         fillGrid(firstGrid, layout.first, HomeLayout.FIRST);
@@ -1354,6 +1442,7 @@ public class HomeActivity extends Activity {
         wrap.setPadding(Ui.u(24), 0, Ui.u(24), 0);
         wrap.setTag(Glass.PAGE);
         wrap.setOnLongClickListener(this::homeMenu);
+        wrap.setOnClickListener(v -> stopEditing());
         wrap.addView(grid, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return wrap;
@@ -1517,6 +1606,10 @@ public class HomeActivity extends Activity {
                 new DragInfo(ci.page, ci.index), View.DRAG_FLAG_OPAQUE)) {
             dragging = true;
             cell.setAlpha(0.25f);
+            cell.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        } else {
+            dragRefused++;
+            android.util.Log.w("ZetaHome", "The system refused to start dragging an icon");
         }
     }
 

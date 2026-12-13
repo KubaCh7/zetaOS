@@ -44,11 +44,15 @@ Cel: systemowy panel (ściągany z góry) znika, a panel z kropli przejmuje cał
 - Gdzie: ekran główny i szuflada (APK), kafle panelu zetaOS (APK), pasek stanu i ikony
   Ustawień Androida (overlay SystemUI i Settings, pełny build, każda nazwa przez
   `tests/static/overlays.py`).
-- Aplikacje spoza listy dostają złoty glif zastępczy albo własną ikonę na kaflu zetaOS.
+- **Aplikacje zainstalowane przez użytkownika (TikTok, WhatsApp, Chrome...) zawsze zostają ze
+  swoją ikoną.** Glif zetaOS dostają tylko aplikacje systemu (Android, LineageOS, zetaOS).
+  Obca ikona może najwyżej siedzieć na kaflu zetaOS w wybranym wyglądzie, bez podmiany rysunku.
 
 ## 4. Aplikacje systemowe w stylu zetaOS (aparat, galeria i reszta)
 
-Uczciwie: przerobić wygląd cudzych aplikacji można tylko częściowo.
+Uczciwie: przerobić wygląd cudzych aplikacji można tylko częściowo. Życzenie: naprawdę wszystko
+(galeria, aparat, telefon, kalendarz) w stylu zetaOS. Da się to osiągnąć tylko własnymi
+aplikacjami zetaOS, po kolei, każda to osobny etap.
 
 - **Kolory, zaokrąglenia, przełączniki, menu, okna dialogowe:** idą z motywu systemu, więc
   overlay frameworka (Etap 5) już je zmienia w apkach na motywie systemowym.
@@ -68,6 +72,16 @@ Uczciwie: przerobić wygląd cudzych aplikacji można tylko częściowo.
   `WALLPAPER_CHANGED`, więc zmiana od razu działa wszędzie (karty, szuflada, panel, kafle).
 - Wejście z menu ekranu głównego (dziś „Tapeta” otwiera wybór Androida) i z Ustawień zetaOS.
 - Tapety: generowane albo rysowane, własne (bez cudzych grafik).
+
+## 6. Przytrzymanie paska na dole (wejście w ostatnie aplikacje)
+
+- Dziś: pociągnięcie w górę i przytrzymanie działa słabo. Ostatnie aplikacje rysuje Trebuchet
+  (Quickstep), a ZetaHome jest tylko ekranem głównym, więc to tryb „zastępczy” Androida.
+- Krok 1 (już w buildzie Etapu 5): przytrzymanie rozpoznawane wcześniej (progi prędkości).
+- Krok 2: łatka w Trebuchet (`patches/Trebuchet`, nakładana skryptem przed buildem): krótszy
+  limit zatrzymania palca (dziś na sztywno 300 ms), wyraźny sygnał wibracją w chwili
+  rozpoznania (jak w iOS i One UI), szybsze wejście karty aplikacji.
+- Krok 3 (jeśli dalej źle): własne „ostatnie aplikacje” w stylu zetaOS. To duża praca.
 
 ## Kolejność (propozycja)
 

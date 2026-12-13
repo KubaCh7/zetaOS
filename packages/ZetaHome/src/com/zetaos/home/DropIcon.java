@@ -139,30 +139,31 @@ final class DropIcon extends Drawable {
 
     private static int[] c(int a, int b, int g) { return new int[] {a, b, g}; }
 
-    /** Known apps get a glyph from the Figma set, matched on the package name. */
+    /**
+     * The phone's own apps get a glyph from the zetaOS set, matched on the package name.
+     * Apps the user installed (TikTok, WhatsApp, Chrome...) always keep their own icon:
+     * only packages of the system (Android, LineageOS, zetaOS) are matched.
+     */
     static int glyphFor(String pkg) {
         if (pkg == null) return 0;
         String p = pkg.toLowerCase(java.util.Locale.ROOT);
+        if (!p.startsWith("com.android.") && !p.startsWith("org.lineageos.") && !p.startsWith("com.zetaos.")) return 0;
         if (p.equals("com.zetaos.drop")) return R.drawable.ic_settings; // zetaOS Ustawienia
         if (p.contains("dialer")) return R.drawable.ic_phone;
         if (p.contains("contacts")) return R.drawable.ic_contacts;
-        if (p.contains("messaging") || p.contains("mms") || p.contains("whatsapp") || p.contains("telegram")
-                || p.contains("securesms") || p.contains("messenger")) return R.drawable.ic_messages;
+        if (p.contains("messaging") || p.contains("mms")) return R.drawable.ic_messages;
         if (p.contains("aperture") || p.contains("snap") || p.contains("camera")) return R.drawable.ic_camera;
         if (p.contains("gallery") || p.contains("photos")) return R.drawable.ic_gallery;
         if (p.contains("deskclock")) return R.drawable.ic_clock;
-        if (p.contains("eleven") || p.contains("music") || p.contains("spotify")) return R.drawable.ic_music;
+        if (p.contains("eleven") || p.contains("music")) return R.drawable.ic_music;
         if (p.contains("calendar") || p.contains("etar")) return R.drawable.ic_calendar;
         if (p.equals("com.android.settings")) return R.drawable.ic_settings;
         if (p.contains("calculator")) return R.drawable.ic_calc;
-        if (p.contains("email") || p.contains("android.gm")) return R.drawable.ic_mail;
-        if (p.contains("maps")) return R.drawable.ic_maps;
-        if (p.contains("jelly") || p.contains("chrome") || p.contains("browser") || p.contains("firefox")) return R.drawable.ic_browser;
+        if (p.contains("email")) return R.drawable.ic_mail;
+        if (p.contains("jelly") || p.contains("browser")) return R.drawable.ic_browser;
         if (p.contains("documentsui") || p.contains("files")) return R.drawable.ic_files;
-        if (p.contains("keep") || p.contains("notes")) return R.drawable.ic_notes;
+        if (p.contains("notes")) return R.drawable.ic_notes;
         if (p.contains("recorder")) return R.drawable.ic_mic;
-        if (p.contains("youtube")) return R.drawable.ic_play;
-        if (p.contains("vending") || p.contains("aurora") || p.contains("fdroid")) return R.drawable.ic_bag;
         if (p.contains("fmradio") || p.contains("radio")) return R.drawable.ic_radio;
         if (p.contains("downloads") || p.contains("updater")) return R.drawable.ic_download;
         return 0;

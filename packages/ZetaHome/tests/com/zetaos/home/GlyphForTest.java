@@ -27,22 +27,22 @@ public class GlyphForTest {
         assertEquals(R.drawable.ic_mail, DropIcon.glyphFor("com.android.email"));
     }
 
+    /** Apps the user installed keep their own icon, even when the name looks familiar. */
     @Test
-    public void commonAppsFromOutside() {
-        assertEquals(R.drawable.ic_browser, DropIcon.glyphFor("com.android.chrome"));
-        assertEquals(R.drawable.ic_browser, DropIcon.glyphFor("org.mozilla.firefox"));
-        assertEquals(R.drawable.ic_maps, DropIcon.glyphFor("com.google.android.apps.maps"));
-        assertEquals(R.drawable.ic_play, DropIcon.glyphFor("com.google.android.youtube"));
-        assertEquals(R.drawable.ic_bag, DropIcon.glyphFor("com.android.vending"));
-        assertEquals(R.drawable.ic_bag, DropIcon.glyphFor("org.fdroid.fdroid"));
-        assertEquals(R.drawable.ic_music, DropIcon.glyphFor("com.spotify.music"));
-        assertEquals(R.drawable.ic_mail, DropIcon.glyphFor("com.google.android.gm"));
-        assertEquals(R.drawable.ic_messages, DropIcon.glyphFor("com.whatsapp"));
-        assertEquals(R.drawable.ic_messages, DropIcon.glyphFor("org.telegram.messenger"));
-        assertEquals(R.drawable.ic_messages, DropIcon.glyphFor("org.thoughtcrime.securesms"));
+    public void installedAppsKeepTheirOwnIcon() {
+        for (String p : new String[] {"com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.whatsapp",
+                "org.telegram.messenger", "com.android.chrome", "org.mozilla.firefox", "com.google.android.youtube",
+                "com.google.android.apps.maps", "com.android.vending", "org.fdroid.fdroid", "com.spotify.music",
+                "com.google.android.gm", "com.google.android.apps.photos", "com.google.android.dialer",
+                "com.instagram.android", "com.snapchat.android"}) {
+            assertEquals(p, 0, DropIcon.glyphFor(p));
+        }
+    }
+
+    @Test
+    public void systemUpdaterAndDownloads() {
         assertEquals(R.drawable.ic_download, DropIcon.glyphFor("org.lineageos.updater"));
-        assertEquals("YouTube Music is music, not video", R.drawable.ic_music,
-                DropIcon.glyphFor("com.google.android.apps.youtube.music"));
+        assertEquals(R.drawable.ic_download, DropIcon.glyphFor("com.android.providers.downloads.ui"));
     }
 
     @Test
