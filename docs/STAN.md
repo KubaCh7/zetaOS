@@ -1,0 +1,61 @@
+# zetaOS: stan projektu (dla nowej sesji)
+
+Przeczytaj najpierw ten plik, potem `docs/NOTATKI.md` (co dalej) i `README.md` (komendy).
+Stan na 14.12.2026, commit z tym plikiem na gałęzi `claude/admiring-clarke-iaisi3`.
+
+## Co to jest
+
+ROM dla Samsunga Galaxy A8 2018 (SM-A530F, jackpotlte, Exynos 7885, Mali-G71 MP2, 1080x2220,
+gęstość 420) na LineageOS 18.1 (Android 11, API 30). Wygląd: czarno-złoty „liquid glass”.
+Repo w drzewie Androida użytkownika leży jako `~/zetaos/vendor/zetaos` (WSL2, Ubuntu 20.04).
+
+- `packages/ZetaHome`: ekran główny (szuflada, foldery, dock, przeciąganie, tryb edycji,
+  4 style ikon, zamykanie apki do ikony gestem w górę).
+- `packages/ZetaDrop`: kropla u góry ekranu (powiadomienia, głośność, ładowanie, muzyka,
+  połączenia), panel szybkich ustawień z kropli, strony Ustawień zetaOS.
+- `overlay/`, `overlays/`: wygląd Androida (framework, SystemUI, Ustawienia, klawiatura,
+  Trebuchet). Wymaga pełnego builda.
+- `config/zetaos.mk`: konfiguracja ROM-u.
+
+## Stan na telefonie (ostatni przebieg testów)
+
+- ROM z Etapem 5 (overlaye) wgrany, zbudowany 13.12.2026 20:38. Aplikacje z adb: wersja 119.
+- `./tests/run_all.sh`: 102 PASS, 3 FAIL. Wszystko działa, w tym przeciąganie ikon prawdziwym
+  gestem. FAIL-e to tylko licznik klatek: strony 16%, szuflada ~85%, panel ~76% (próg 10%).
+  Etapy klatki wskazują na limit GPU (~45 kl./s, równo); użytkownik mówi, że na oko płynnie.
+  Decyzja: progów nie ruszać, nie zgadywać dalej bez zapisu pracy GPU.
+
+## Zasady pracy (ważne)
+
+- Odpowiadaj po polsku, krótko, bez myślników „—”. Mów wprost, czego nie da się zrobić.
+- Bez agentów i workflow: trzy razy zjadły cały limit użytkownika i nic nie oddały.
+- Commity i push na `claude/admiring-clarke-iaisi3`. Bez PR, chyba że użytkownik poprosi.
+- Każda zmiana w aplikacji: `versionCode` +2 w OBU manifestach (parzysty), potem
+  `tools/build_apk.sh all` (zapisuje APK z numerem o 1 niższym i odcisk źródeł w `assets/`),
+  potem `tests/check.sh` (musi być „WSZYSTKO PRZESZLO”), dopiero commit.
+- ZetaHome NIE może być `privileged: true` (pętla startu przez białą listę uprawnień).
+- Każda zmiana w `overlay/` przechodzi przez `tests/static/overlays.py` (część `check.sh`):
+  nazwy muszą istnieć w źródłach Lineage 18.1, inaczej build pada albo zmiana nic nie robi.
+- Glify zetaOS tylko dla aplikacji systemu (`com.android.`, `org.lineageos.`, `com.zetaos.`).
+  Aplikacje użytkownika (TikTok, WhatsApp...) zawsze zostają ze swoją ikoną.
+- Nie wstawiaj IMEI ani numerów seryjnych nigdzie. Nie kopiuj cudzych marek 1:1.
+- Nie twierdź, że coś działa na telefonie, jeśli test na telefonie tego nie pokazał.
+
+## Narzędzia w repo
+
+- `tools/setup.sh` (raz), `tools/build_apk.sh all`: APK bez drzewa Androida.
+- `tests/jvm/setup.sh` (raz), `tests/check.sh`: wszystko bez telefonu (kontrole repo,
+  overlaye, autotest skryptów na udawanym Androidzie, testy JVM i rendery Robolectric do
+  `tests/out/render/`).
+- Na telefonie (użytkownik, w Ubuntu):
+  `cd ~/zetaos/vendor/zetaos && git pull && ./tools/install.sh && ./tests/run_all.sh`
+- Pełny build (użytkownik): kopia `cp /mnt/d/zetaos.zip /mnt/d/zetaos_backup.zip`, potem
+  `cd ~/zetaos && source build/envsetup.sh && lunch lineage_jackpotlte-userdebug && mka bacon`,
+  zip z `out/target/product/jackpotlte/` na `D:\zetaos.zip`, w PowerShell `adb reboot recovery`
+  i `adb sideload D:\zetaos.zip` (na „Signature verification failed” Yes; 47% to normalny koniec).
+
+## Co dalej
+
+Patrz `docs/NOTATKI.md`. Proponowana kolejność: aplikacja Tapety (APK) → nowe ikony
+z `docs/mockups/ikony.html` (wyglądy Złoty, Kolorowy, Szkło) → panel zetaOS zamiast panelu
+Androida → przytrzymanie paska (łatka Trebuchet) → własne aplikacje (Galeria, Kalendarz).
