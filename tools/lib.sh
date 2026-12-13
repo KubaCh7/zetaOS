@@ -28,6 +28,27 @@ need_phone() {
         echo "Zamiast tego uruchom w PowerShell wersje .ps1 tego skryptu."
         return 1
     fi
+    # Kilka urzadzen naraz (np. emulator obok telefonu): adb nie wie, ktore wybrac.
+    if [ -z "$ANDROID_SERIAL" ]; then
+        devs=$(adbq devices | awk 'NR > 1 && $2 == "device" { print $1 }')
+        if [ "$(printf '%s\n' "$devs" | grep -c .)" -gt 1 ]; then
+            real=$(printf '%s\n' "$devs" | grep -v -e '^emulator-' -e ':')
+            if [ "$(printf '%s\n' "$real" | grep -c .)" = 1 ]; then
+                echo "adb widzi kilka urzadzen: wybieram telefon podlaczony kablem."
+                ANDROID_SERIAL="$real"
+            else
+                echo "adb widzi kilka urzadzen i nie wiem, ktore wybrac:"
+                adbq devices -l | sed -n '2,$p' | grep .
+                echo "Wybierz jedno i uruchom ponownie:  export ANDROID_SERIAL=<pierwsza kolumna z listy>"
+                return 1
+            fi
+        fi
+    fi
+    if [ -n "$ANDROID_SERIAL" ]; then
+        export ANDROID_SERIAL
+        # adb.exe to program Windows: zmienna dociera do niego tylko przez WSLENV
+        case ":$WSLENV:" in *:ANDROID_SERIAL:*) ;; *) WSLENV="${WSLENV:+$WSLENV:}ANDROID_SERIAL"; export WSLENV ;; esac
+    fi
     st=$(adbq get-state | tail -1)
     if [ "$st" != "device" ]; then
         echo "Telefon nie jest gotowy (adb get-state: ${st:-brak}). Podlacz kabel i zezwol na debugowanie USB."

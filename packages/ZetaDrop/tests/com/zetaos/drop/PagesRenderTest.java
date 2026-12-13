@@ -3,6 +3,8 @@ package com.zetaos.drop;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -157,6 +159,35 @@ public class PagesRenderTest {
             Shot.save(b, "drop_" + k);
             assertEquals(k, v.kind());
         }
+    }
+
+    /** The panel as the phone shows it: opened, closed, and opened again while still closing. */
+    @Test
+    public void panelOpensClosesAndReopensWithoutLeavingAWindowBehind() {
+        QsPanel qs = new QsPanel(app);
+        qs.show();
+        Shot.advance(900);
+        View first = qs.root;
+        assertNotNull("the panel is a window", first.getParent());
+        assertEquals("the window itself is never faded", 1f, first.getAlpha(), 0f);
+        View panel = ((android.view.ViewGroup) ((android.view.ViewGroup) first).getChildAt(0)).getChildAt(0);
+        assertEquals("panel fully open", 1f, panel.getScaleY(), 0.001f);
+        assertEquals(1f, panel.getAlpha(), 0.001f);
+        assertEquals("no layer is kept after the animation", View.LAYER_TYPE_NONE, panel.getLayerType());
+
+        qs.hide();
+        Shot.advance(60);
+        qs.show(); // the finger was faster than the closing animation
+        Shot.advance(900);
+        assertTrue(qs.showing());
+        assertNull("the closing window removed itself", first.getParent());
+        assertNotNull(qs.root.getParent());
+
+        View second = qs.root;
+        qs.hide();
+        Shot.advance(600);
+        assertFalse(qs.showing());
+        assertNull(second.getParent());
     }
 
     @Test

@@ -147,6 +147,18 @@ for top in ('tools', 'tests'):
                     quoted.append('%s:%d' % (rel, n))
 check('skrypty .ps1 nie daja adb podwojnych cudzyslowow', not quoted, ', '.join(quoted))
 check('skrypty .sh maja konce linii LF', not crlf, ', '.join(crlf))
+# echo w sh (dash) zamienia \\t, \\v, \\r na znaki sterujace: sciezka Windows wychodzi jako smieci.
+echoed = []
+for top in ('tools', 'tests'):
+    for dirpath, dirs, files in os.walk(os.path.join(ROOT, top)):
+        dirs[:] = [d for d in dirs if d not in ('.cache', 'out')]
+        for f in files:
+            if f.endswith('.sh'):
+                rel = os.path.relpath(os.path.join(dirpath, f), ROOT)
+                for n, line in enumerate(read(rel).splitlines(), 1):
+                    if re.search(r'\becho\b.*\$\(apath\b', line.split('#', 1)[0]):
+                        echoed.append('%s:%d' % (rel, n))
+check('sciezki Windows sa wypisywane przez printf, nie echo', not echoed, ', '.join(echoed))
 
 # 6. Nic prywatnego w repo: numery IMEI i seryjne nie maja prawa sie tu znalezc
 leaks = []

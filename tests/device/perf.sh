@@ -1,5 +1,6 @@
-# Plynnosc: procent zacinajacych sie klatek przy przesuwaniu stron, szufladzie i panelu.
-# Nie przechodzi powyzej 10%. Do tego pomiar wejscia w "ostatnie aplikacje" (tylko informacja).
+# Plynnosc: procent zacinajacych sie klatek, osobno dla stron, szuflady i panelu z kropli.
+# Nie przechodzi powyzej 10%. Panel jest mierzony dwa razy: z rozmyciem systemowym i ze
+# szklem z rozmytej tapety, zeby bylo widac, ile kosztuje samo rozmycie.
 SUITE=perf
 echo "== plynnosc"
 awake || return 0
@@ -7,15 +8,33 @@ screen
 input keyevent KEYCODE_HOME
 sleep 1
 
+# judge <nazwa> <pakiet> [info]: ocenia pomiar od ostatniego reset; z "info" tylko go podaje
+judge() {
+    gfx "$2"
+    if [ -z "$GJ" ] || [ "${GF:-0}" -lt 30 ]; then warn "$1: zacinajace sie klatki" "za malo klatek do oceny (${GF:-0})"
+    elif [ "$3" = info ]; then info "$1: zacinajace sie klatki" "$GJ% z $GF klatek; $GD"
+    elif [ "$GJ" -le 10 ]; then ok "$1: zacinajace sie klatki" "$GJ% z $GF klatek; $GD"
+    else bad "$1: zacinajace sie klatki" "$GJ% z $GF klatek, limit 10%; $GD"; fi
+}
+
+# Ekran glowny: przesuwanie stron.
+if [ "$(zhome | zval pages)" -gt 1 ] 2>/dev/null; then
+    dumpsys gfxinfo com.zetaos.home reset > /dev/null 2>&1
+    I=0
+    while [ "$I" -lt 5 ]; do
+        input swipe $(( W * 4 / 5 )) $(( H / 2 )) $(( W / 5 )) $(( H / 2 )) 150
+        sleep 0.6
+        input swipe $(( W / 5 )) $(( H / 2 )) $(( W * 4 / 5 )) $(( H / 2 )) 150
+        sleep 0.6
+        I=$(( I + 1 ))
+    done
+    judge "ekran glowny, strony" com.zetaos.home
+else
+    info "ekran glowny, strony: zacinajace sie klatki" "jest tylko jedna strona"
+fi
+
+# Ekran glowny: szuflada.
 dumpsys gfxinfo com.zetaos.home reset > /dev/null 2>&1
-I=0
-while [ "$I" -lt 5 ]; do
-    input swipe $(( W * 4 / 5 )) $(( H / 2 )) $(( W / 5 )) $(( H / 2 )) 150
-    sleep 0.6
-    input swipe $(( W / 5 )) $(( H / 2 )) $(( W * 4 / 5 )) $(( H / 2 )) 150
-    sleep 0.6
-    I=$(( I + 1 ))
-done
 I=0
 while [ "$I" -lt 5 ]; do
     input swipe $(( W / 2 )) $(( H * 3 / 4 )) $(( W / 2 )) $(( H / 4 )) 120
@@ -24,26 +43,37 @@ while [ "$I" -lt 5 ]; do
     sleep 1
     I=$(( I + 1 ))
 done
-J="$(janky com.zetaos.home)"; F="$(frames com.zetaos.home)"
-if [ -z "$J" ]; then warn "ekran glowny: zacinajace sie klatki" "brak danych z gfxinfo"
-elif [ "$J" -le 10 ]; then ok "ekran glowny: zacinajace sie klatki" "$J% z $F klatek"
-else bad "ekran glowny: zacinajace sie klatki" "$J% z $F klatek, limit 10%"; fi
+judge "ekran glowny, szuflada" com.zetaos.home
 
-dumpsys gfxinfo com.zetaos.drop reset > /dev/null 2>&1
-I=0
-while [ "$I" -lt 5 ]; do
-    zdrop qs open > /dev/null
-    sleep 1.2
-    zdrop qs close > /dev/null
-    sleep 1
-    I=$(( I + 1 ))
-done
-J="$(janky com.zetaos.drop)"; F="$(frames com.zetaos.drop)"
-if [ -z "$J" ]; then warn "szybkie ustawienia: zacinajace sie klatki" "brak danych z gfxinfo"
-elif [ "$J" -le 10 ]; then ok "szybkie ustawienia: zacinajace sie klatki" "$J% z $F klatek"
-else bad "szybkie ustawienia: zacinajace sie klatki" "$J% z $F klatek, limit 10%"; fi
+# Panel z kropli: piec otwarc i zamkniec.
+qs_cycle() {
+    dumpsys gfxinfo com.zetaos.drop reset > /dev/null 2>&1
+    I=0
+    while [ "$I" -lt 5 ]; do
+        zdrop qs open > /dev/null
+        sleep 1.2
+        zdrop qs close > /dev/null
+        sleep 1
+        I=$(( I + 1 ))
+    done
+}
+zdrop blur auto > /dev/null
+BLUR="$(zdrop | zval sfblur)"
+qs_cycle
+if [ "$BLUR" = true ]; then
+    judge "szybkie ustawienia" com.zetaos.drop
+    # To samo bez rozmycia systemowego: roznica to koszt rozmycia na zywo.
+    zdrop blur off > /dev/null
+    qs_cycle
+    judge "szybkie ustawienia bez rozmycia systemowego" com.zetaos.drop info
+    zdrop blur auto > /dev/null
+else
+    judge "szybkie ustawienia" com.zetaos.drop
+    info "szybkie ustawienia" "ten build nie ma rozmycia systemowego: panel uzywa rozmytej tapety"
+fi
 
-# Ostatnie aplikacje: ile mija od polecenia do pokazania listy.
+# Ostatnie aplikacje: zgrubnie, ile mija od polecenia do pokazania listy. Kazde sprawdzenie
+# stanu samo trwa okolo 0,1 s, wiec to gorna granica, nie dokladny czas.
 T0="$(date +%s%N 2>/dev/null)"
 input keyevent KEYCODE_APP_SWITCH
 I=0
@@ -55,7 +85,7 @@ done
 T1="$(date +%s%N 2>/dev/null)"
 case "$T0$T1" in
     *N*|"") info "wejscie w ostatnie aplikacje" "ten system nie podaje czasu w nanosekundach" ;;
-    *) if [ -n "$SEEN" ]; then info "wejscie w ostatnie aplikacje" "$(( (T1 - T0) / 1000000 )) ms (z narzutem pomiaru)"
+    *) if [ -n "$SEEN" ]; then info "wejscie w ostatnie aplikacje" "najwyzej $(( (T1 - T0) / 1000000 )) ms (pomiar zgrubny, z narzutem)"
        else info "wejscie w ostatnie aplikacje" "lista nie pojawila sie w czasie pomiaru"; fi ;;
 esac
 input keyevent KEYCODE_HOME

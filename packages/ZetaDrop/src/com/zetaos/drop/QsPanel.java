@@ -146,21 +146,45 @@ final class QsPanel {
         c.registerReceiver(closer, f);
         closerOn = true;
         refresh();
-        root.setAlpha(0f);
-        root.animate().alpha(1f).setDuration(180).start();
+        // Only the dimming fades, not the whole window: fading a full-screen view makes the
+        // phone draw the screen into a buffer every frame. The panel and the notes move as
+        // one picture each (a layer), so their content is drawn once, not on every frame.
+        scrimIn = fadeScrim(root, 0, 255, 180, 0, null);
+        panel.setAlpha(0f);
+        notes.setAlpha(0f);
         panel.post(() -> {
             // pours out of the drop: grows from the top, settles with a small bounce
             panel.setPivotX(panel.getWidth() / 2f);
             panel.setPivotY(0);
             panel.setScaleX(0.3f);
             panel.setScaleY(0.05f);
+            panel.animate().alpha(1f).setDuration(120).start();
             panel.animate().scaleX(1f).scaleY(1f).setDuration(460)
-                    .setInterpolator(new OvershootInterpolator(0.9f)).start();
-            notes.setAlpha(0f);
+                    .setInterpolator(new OvershootInterpolator(0.9f)).withLayer().start();
             notes.setTranslationY(-px(20));
             notes.animate().alpha(1f).translationY(0).setStartDelay(220).setDuration(300)
-                    .setInterpolator(new PathInterpolator(0.2f, 0.9f, 0.1f, 1f)).start();
+                    .setInterpolator(new PathInterpolator(0.2f, 0.9f, 0.1f, 1f)).withLayer().start();
         });
+    }
+
+    private android.animation.ValueAnimator scrimIn;
+
+    /** Fades the dimming behind the panel of one window; the window itself keeps full alpha. */
+    private static android.animation.ValueAnimator fadeScrim(View window, int from, int to, long ms, long delay,
+            Runnable end) {
+        final Drawable bg = window.getBackground();
+        bg.setAlpha(from);
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofInt(from, to);
+        a.setDuration(ms);
+        a.setStartDelay(delay);
+        a.addUpdateListener(v -> bg.setAlpha((Integer) v.getAnimatedValue()));
+        if (end != null) {
+            a.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator x) { end.run(); }
+            });
+        }
+        a.start();
+        return a;
     }
 
     void hide() {
@@ -171,11 +195,23 @@ final class QsPanel {
             try { c.unregisterReceiver(closer); } catch (IllegalArgumentException ignored) { }
         }
         final View r = root;
-        panel.animate().scaleX(0.3f).scaleY(0.05f).setDuration(220)
-                .setInterpolator(new PathInterpolator(0.4f, 0f, 1f, 1f)).start();
-        r.animate().alpha(0f).setStartDelay(60).setDuration(180).withEndAction(() -> {
+        panel.animate().cancel();
+        notes.animate().cancel();
+        panel.animate().scaleX(0.3f).scaleY(0.05f).alpha(0f).setStartDelay(0).setDuration(220)
+                .setInterpolator(new PathInterpolator(0.4f, 0f, 1f, 1f)).withLayer().start();
+        notes.animate().alpha(0f).setStartDelay(0).setDuration(140).withLayer().start();
+        // Still fading in: go back from where it got to. (A ColorDrawable's own getAlpha()
+        // is the mixed value, not the 0..255 that was set, so the animator is asked.)
+        int from = 255;
+        if (scrimIn != null) {
+            if (scrimIn.isRunning() && scrimIn.getAnimatedValue() != null) from = (Integer) scrimIn.getAnimatedValue();
+            scrimIn.cancel();
+            scrimIn = null;
+        }
+        // Each window removes itself, so opening again at once cannot leave the old one behind.
+        fadeScrim(r, from, 0, 180, 60, () -> {
             try { wm.removeView(r); } catch (RuntimeException ignored) { }
-        }).start();
+        });
     }
 
     // ---------------------------------------------------------------- build

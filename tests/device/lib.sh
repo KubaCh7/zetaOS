@@ -43,14 +43,16 @@ crashes() {
 }
 
 # Telefon musi byc wybudzony i odblokowany, inaczej testy ekranow nic nie widza.
+# Ekran blokady bez kodu znika dopiero po chwili animacji, wiec czekamy, a nie sprawdzamy raz.
+kg_gone() { ! dumpsys activity activities 2>/dev/null | grep -q 'mKeyguardShowing=true'; }
 awake() {
     input keyevent KEYCODE_WAKEUP 2>/dev/null
     wm dismiss-keyguard 2>/dev/null
-    sleep 1
-    if dumpsys activity activities 2>/dev/null | grep -q 'mKeyguardShowing=true'; then
+    if ! wait_for 6 kg_gone; then
         bad "telefon odblokowany" "odblokuj ekran i uruchom testy jeszcze raz"
         return 1
     fi
+    sleep 1
     ok "telefon odblokowany"
 }
 
@@ -96,10 +98,14 @@ wait_for() {
     return 1
 }
 
-# Procent zacinajacych sie klatek aplikacji od ostatniego "reset" (liczba calkowita), albo pusto.
-janky() {
-    dumpsys gfxinfo "$1" 2>/dev/null | tr -d '\r' | sed -n 's/^ *Janky frames: *[0-9]* *(\([0-9]*\)[.,]*[0-9]*%).*/\1/p' | head -1
-}
-frames() {
-    dumpsys gfxinfo "$1" 2>/dev/null | tr -d '\r' | sed -n 's/^ *Total frames rendered: *\([0-9]*\).*/\1/p' | head -1
+# gfx <pakiet>: statystyki klatek od ostatniego "reset". Ustawia:
+#   GJ procent zacinajacych sie klatek (liczba calkowita albo pusto), GF liczbe klatek,
+#   GD szczegoly do raportu: percentyle i to, co bylo wolne (watek UI, rysowanie, bitmapy).
+gfx() {
+    GX="$(dumpsys gfxinfo "$1" 2>/dev/null | tr -d '\r')"
+    GJ="$(echo "$GX" | sed -n 's/^ *Janky frames: *[0-9]* *(\([0-9]*\)[.,]*[0-9]*%).*/\1/p' | head -1)"
+    GF="$(echo "$GX" | sed -n 's/^ *Total frames rendered: *\([0-9]*\).*/\1/p' | head -1)"
+    gnum() { echo "$GX" | sed -n "s/^ *$1: *\([0-9]*\).*/\1/p" | head -1; }
+    GD="p50 $(gnum '50th percentile') ms, p90 $(gnum '90th percentile') ms, p95 $(gnum '95th percentile') ms, p99 $(gnum '99th percentile') ms"
+    GD="$GD; wolne: UI $(gnum 'Number Slow UI thread'), rysowanie $(gnum 'Number Slow issue draw commands'), bitmapy $(gnum 'Number Slow bitmap uploads'), vsync $(gnum 'Number Missed Vsync')"
 }

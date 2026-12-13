@@ -162,7 +162,13 @@ am)
 dumpsys)
     case "$1 $2" in
     "activity activities")
-        if [ "$S" = locked ]; then echo "  mKeyguardShowing=true"; else echo "  mKeyguardShowing=false"; fi
+        KG=false
+        [ "$S" = locked ] && KG=true
+        if [ "$S" = slowunlock ]; then   # ekran blokady bez kodu znika dopiero po chwili
+            KN="$(get kgn 0)"; put kgn $(( KN + 1 ))
+            [ "$KN" -lt 3 ] && KG=true
+        fi
+        echo "  mKeyguardShowing=$KG"
         echo "    mResumedActivity: ActivityRecord{1a2b3c4 u0 $(get top com.zetaos.home/.HomeActivity) t12}" ;;
     "activity com.zetaos.home/.HomeActivity")
         if [ "$S" = nohomeactivity ]; then   # tak odpowiada Android, gdy aktywnosc nie jest uruchomiona
@@ -200,6 +206,8 @@ dumpsys)
             "demo "*) put kind "$5" ;;
             "qs open") put qs true ;;
             "qs close") put qs false ;;
+            "blur off") put blur off ;;
+            "blur auto") put blur auto ;;
         esac
         echo "SERVICE com.zetaos.drop/.DropService 9a8b7c6 pid=4321"
         echo "  Client:"
@@ -213,6 +221,7 @@ dumpsys)
         if [ "$S" = oldcode ]; then echo "    zeta.src=0000000000000000"; else echo "    zeta.src=${ZT_SRC_DROP:-}"; fi
         echo "    zeta.win.drop=true"
         echo "    zeta.qs.showing=$(get qs false)"
+        if [ "$S" = noblur ] || [ "$(get blur auto)" = off ]; then echo "    zeta.sfblur=false"; else echo "    zeta.sfblur=true"; fi
         if [ "$S" = nolistener ]; then echo "    zeta.listener.connected=false"; else echo "    zeta.listener.connected=true"; fi
         echo "    zeta.keys.connected=true"
         [ -f "$ST/event" ] && echo "    zeta.event.0=$(get event "")"
@@ -244,7 +253,19 @@ dumpsys)
         [ "$3" = reset ] && exit 0
         echo "** Graphics info for pid 2222 [$2] **"
         echo "Total frames rendered: 300"
-        if [ "$S" = janky ]; then echo "Janky frames: 45 (15.00%)"; else echo "Janky frames: 6 (2.00%)"; fi ;;
+        SLOW=no
+        [ "$S" = janky ] && SLOW=yes
+        # blurslow: panel tnie sie tylko wtedy, gdy dziala rozmycie systemowe
+        [ "$S" = blurslow ] && [ "$2" = com.zetaos.drop ] && [ "$(get blur auto)" != off ] && SLOW=yes
+        if [ "$SLOW" = yes ]; then echo "Janky frames: 45 (15.00%)"; echo "90th percentile: 34ms"
+        else echo "Janky frames: 6 (2.00%)"; echo "90th percentile: 9ms"; fi
+        echo "50th percentile: 6ms"
+        echo "95th percentile: 40ms"
+        echo "99th percentile: 57ms"
+        echo "Number Missed Vsync: 3"
+        echo "Number Slow UI thread: 2"
+        echo "Number Slow bitmap uploads: 0"
+        echo "Number Slow issue draw commands: 11" ;;
     esac ;;
 esac
 exit 0

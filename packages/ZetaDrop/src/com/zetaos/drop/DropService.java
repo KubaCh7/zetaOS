@@ -761,6 +761,7 @@ public class DropService extends Service
      *   adb shell dumpsys activity service com.zetaos.drop/.DropService
      *   adb shell dumpsys activity service com.zetaos.drop/.DropService demo CALL
      *   adb shell dumpsys activity service com.zetaos.drop/.DropService qs open
+     *   adb shell dumpsys activity service com.zetaos.drop/.DropService blur off   (or auto)
      * Never any notification text, caller name or track title.
      */
     @Override
@@ -770,6 +771,11 @@ public class DropService extends Service
                 if ("demo".equals(args[0])) demo(DropView.Kind.valueOf(args[1].toUpperCase(Locale.ROOT)));
                 else if ("qs".equals(args[0]) && "open".equals(args[1])) openQs();
                 else if ("qs".equals(args[0]) && "close".equals(args[1]) && qs != null) qs.hide();
+                else if ("blur".equals(args[0])) {
+                    // the tests measure the panel with and without the system blur
+                    if (qs != null) qs.hide();
+                    Glass.sfBlurOverride = "off".equals(args[1]) ? Boolean.FALSE : null;
+                }
             } catch (RuntimeException e) {
                 w.println("zeta.command.error=" + e);
             }
@@ -809,6 +815,7 @@ public class DropService extends Service
         w.println("zeta.call=" + (call != null));
         w.println("zeta.glass.ready=" + Glass.ready());
         w.println("zeta.sfblur=" + Glass.sfBlur());
+        w.println("zeta.sfblur.forced_off=" + Boolean.FALSE.equals(Glass.sfBlurOverride));
         int n = 0;
         for (String e : shownEvents) w.println("zeta.event." + (n++) + "=" + e);
         if (qs != null) qs.dump(w);

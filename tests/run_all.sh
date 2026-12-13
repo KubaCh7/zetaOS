@@ -17,5 +17,11 @@ RC="$("$ADB" shell "grep -c '^FAIL|' $DEV/out/results.txt" 2>/dev/null | tr -d '
 rm -rf "$ROOT/tests/out/phone"
 mkdir -p "$ROOT/tests/out"
 "$ADB" pull "$DEV/out" "$(apath "$ROOT/tests/out/phone")" > /dev/null 2>&1
-echo "Raport: $(apath "$ROOT/tests/out/phone/report.html")"
+# printf, nie echo: echo w sh zamienia \t, \v, \r ze sciezki Windows na znaki sterujace.
+if [ -f "$ROOT/tests/out/phone/report.html" ]; then
+    printf 'Raport: %s\n' "$ROOT/tests/out/phone/report.html"
+    [ "$ADB_WIN" = 1 ] && printf 'W Windows: %s\n' "$(apath "$ROOT/tests/out/phone/report.html")"
+else
+    printf '%s\n' "Nie udalo sie sciagnac raportu z telefonu (wyniki sa wyzej)."
+fi
 [ "${RC:-1}" = 0 ]

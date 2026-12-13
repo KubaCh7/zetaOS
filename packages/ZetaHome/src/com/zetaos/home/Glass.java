@@ -175,9 +175,12 @@ final class Glass {
     }
 
     private static Boolean sfBlur;
+    /** FALSE switches the system blur off (the tests compare both ways); null follows the build. */
+    static Boolean sfBlurOverride;
 
     /** True when SurfaceFlinger can blur behind windows on this build (Android 11, opt-in). */
     static boolean sfBlur() {
+        if (Boolean.FALSE.equals(sfBlurOverride)) return false;
         if (sfBlur == null) {
             boolean on = false;
             try {
