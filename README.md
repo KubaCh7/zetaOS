@@ -61,6 +61,16 @@ adb install prebuilt/ZetaHome.apk
 adb shell cmd package set-home-activity com.zetaos.home/.HomeActivity
 ```
 
+## Ekran główny: dock, foldery, przenoszenie ikon
+
+- **Menu:** przytrzymaj ikonę albo puste miejsce. Otwiera się szklana karta.
+- **Przenoszenie:** przytrzymaj ikonę, a potem przesuń palec. Przytrzymanie przy krawędzi
+  ekranu przewraca stronę (także na nową, pustą).
+- **Folder:** upuść ikonę na inną ikonę. Dotknięcie folderu otwiera kartę, nazwę można
+  zmienić, przytrzymanie ikony w środku wyjmuje ją z folderu.
+- **Dock:** przytrzymaj puste miejsce → „Włącz dock”. Pierwszy rząd ikon przechodzi do
+  belki na dole; wyłączenie oddaje je na pierwszą stronę.
+
 ## Aplikacje bez flasha
 
 Po `git pull` w Ubuntu (WSL), z telefonem pod USB:
@@ -122,8 +132,14 @@ Haki dla testów (stan jako linie `zeta.klucz=wartość`, bez treści powiadomie
 - `adb shell dumpsys activity service com.zetaos.drop/.DropService`
 - `adb shell am start -n com.zetaos.drop/.SystemSettingsActivity --es page display`
 - `adb shell am broadcast -n com.zetaos.home/.HomeControl -a com.zetaos.home.action.OPTIONS --es icons glass`
+- `adb shell am broadcast -n com.zetaos.home/.HomeControl -a com.zetaos.home.action.OPTIONS --ez dock true`
+- `adb shell dumpsys activity service com.zetaos.drop/.DropService demo CALL` (także `qs open`, `qs close`)
 
 ## Ważne przy pełnym buildzie
 
 ZetaHome nie może być aplikacją uprzywilejowaną (`privileged: true`), dopóki repo nie ma białej
 listy uprawnień: Lineage ją wymusza i system nie wystartuje. Pilnuje tego `tests/static/check.py`.
+
+Skutek uboczny: Android nie daje wtedy pierwszeństwa filtrowi HOME, więc ZetaHome sam prosi o
+rolę ekranu głównego przy pierwszym starcie (`FirstBoot`). Jeśli po czystym flashu pojawi się
+pytanie o ekran główny, wybierz „zetaOS Home”.
