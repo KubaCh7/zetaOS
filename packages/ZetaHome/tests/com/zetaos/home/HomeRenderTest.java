@@ -370,6 +370,49 @@ public class HomeRenderTest {
         Shot.settle();
     }
 
+    /**
+     * Held still for the long press and moved right away, a moment before the menu had a
+     * chance to open (this is how adb's draganddrop and a quick finger do it): a pick-up.
+     * The phone test caught this race: one run picked the icon up, the next did not.
+     */
+    @Test
+    public void movingRightAtTheLongPressPicksTheIconUp() {
+        HomeActivity a = start();
+        View icon = cell(a, "Clock");
+        int[] l = onScreen(icon);
+        float x = l[0] + icon.getWidth() / 2f, y = l[1] + icon.getHeight() / 2f;
+        long down = SystemClock.uptimeMillis();
+        touch(a, down, MotionEvent.ACTION_DOWN, x, y);
+        Shot.advance(ViewConfiguration.getLongPressTimeout() - 40);
+        assertNull("no menu yet", a.menu);
+        int slop = ViewConfiguration.get(a).getScaledTouchSlop();
+        touch(a, down, MotionEvent.ACTION_MOVE, x + 3 * slop, y);
+        assertEquals("the icon comes along", 1, a.dragStarts);
+        touch(a, down, MotionEvent.ACTION_UP, x + 3 * slop, y);
+        Shot.settle();
+        assertNull("and no menu pops up afterwards", a.menu);
+    }
+
+    /** A quick swipe that starts on an icon is still a page swipe, not a pick-up. */
+    @Test
+    public void aQuickSwipeFromAnIconIsNotAPickUp() {
+        prefs("pages", "[[\"" + CALC + "\"]]");
+        HomeActivity a = start();
+        View icon = cell(a, "Clock");
+        int[] l = onScreen(icon);
+        float x = l[0] + icon.getWidth() / 2f, y = l[1] + icon.getHeight() / 2f;
+        long down = SystemClock.uptimeMillis();
+        touch(a, down, MotionEvent.ACTION_DOWN, x, y);
+        int step = a.root.getWidth() / 12;
+        for (int i = 1; i <= 8; i++) {
+            Shot.advance(60); // slow enough to pass the long press time while moving
+            touch(a, down, MotionEvent.ACTION_MOVE, x - i * step, y);
+        }
+        assertEquals(0, a.dragStarts);
+        touch(a, down, MotionEvent.ACTION_UP, x - 8 * step, y);
+        Shot.settle();
+    }
+
     /** Holding the finger still a moment after the menu opened picks the icon up too. */
     @Test
     public void holdingStillAfterTheMenuPicksTheIconUp() {

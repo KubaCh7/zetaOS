@@ -430,10 +430,13 @@ public class HomeActivity extends Activity {
         final int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
         final Runnable[] hold = new Runnable[1];
         final boolean[] tried = new boolean[1]; // one pick-up per touch, even if the system says no
+        final boolean[] early = new boolean[1]; // the finger moved before the long press: a swipe, not a pick-up
+        final int pressMs = android.view.ViewConfiguration.getLongPressTimeout();
         v.setOnTouchListener((view, e) -> {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     tried[0] = false;
+                    early[0] = false;
                     down[0] = e.getRawX();
                     down[1] = e.getRawY();
                     if (editing && view.getParent() != null) {
@@ -447,10 +450,16 @@ public class HomeActivity extends Activity {
                     break;
                 case MotionEvent.ACTION_MOVE:
                     boolean moved = Math.abs(e.getRawX() - down[0]) > slop || Math.abs(e.getRawY() - down[1]) > slop;
-                    if (moved && hold[0] != null && menuCell != view) { ui.removeCallbacks(hold[0]); hold[0] = null; }
+                    // Held still for the long press, then moved: that is a pick-up, even if the
+                    // move came a moment before the menu had opened (fingers and adb are fast).
+                    boolean held = !early[0] && e.getEventTime() - e.getDownTime() >= pressMs - 60;
+                    if (moved && !held && menuCell != view && !editing) {
+                        early[0] = true;
+                        if (hold[0] != null) { ui.removeCallbacks(hold[0]); hold[0] = null; }
+                    }
                     // The long press opened this icon's menu and the finger is still down:
                     // moving it picks the icon up. In edit mode moving is enough.
-                    if (moved && !tried[0] && (menuCell == view || editing)) { tried[0] = true; startDrag(view); }
+                    if (moved && !tried[0] && (menuCell == view || editing || held)) { tried[0] = true; startDrag(view); }
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
@@ -1855,13 +1864,19 @@ public class HomeActivity extends Activity {
         home.setAlpha(1f);
         home.setScaleX(1f);
         home.setScaleY(1f);
+        // Drawn once into a layer: the sheet moving over it would otherwise make the phone
+        // redraw the whole home screen (card, glass, icons) on every frame.
+        home.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         sheet.animate().cancel();
         if (drawer.getVisibility() != View.VISIBLE) {
             sheet.setTranslationY(root.getHeight());
             drawer.setVisibility(View.VISIBLE);
         }
         sheet.animate().translationY(0f).setDuration(320).setInterpolator(EASE).withLayer()
-                .withEndAction(() -> { if (drawerOpen) home.setVisibility(View.INVISIBLE); }).start();
+                .withEndAction(() -> {
+                    if (drawerOpen) home.setVisibility(View.INVISIBLE);
+                    home.setLayerType(View.LAYER_TYPE_NONE, null);
+                }).start();
         if (focusSearch) {
             search.requestFocus();
             InputMethodManager imm = getSystemService(InputMethodManager.class);
@@ -1880,9 +1895,13 @@ public class HomeActivity extends Activity {
         home.setScaleX(1f);
         home.setScaleY(1f);
         home.setVisibility(View.VISIBLE);
+        home.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         sheet.animate().cancel();
         sheet.animate().translationY(sheet.getHeight()).setDuration(220).setInterpolator(LEAVE).withLayer()
-                .withEndAction(() -> { if (!drawerOpen) drawer.setVisibility(View.INVISIBLE); }).start();
+                .withEndAction(() -> {
+                    if (!drawerOpen) drawer.setVisibility(View.INVISIBLE);
+                    home.setLayerType(View.LAYER_TYPE_NONE, null);
+                }).start();
     }
 
     /** Closes the drawer with no animation and puts the home screen in its resting state. */
