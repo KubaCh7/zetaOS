@@ -37,6 +37,12 @@ public class GlyphForTest {
         assertEquals(R.drawable.ic_bag, DropIcon.glyphFor("org.fdroid.fdroid"));
         assertEquals(R.drawable.ic_music, DropIcon.glyphFor("com.spotify.music"));
         assertEquals(R.drawable.ic_mail, DropIcon.glyphFor("com.google.android.gm"));
+        assertEquals(R.drawable.ic_messages, DropIcon.glyphFor("com.whatsapp"));
+        assertEquals(R.drawable.ic_messages, DropIcon.glyphFor("org.telegram.messenger"));
+        assertEquals(R.drawable.ic_messages, DropIcon.glyphFor("org.thoughtcrime.securesms"));
+        assertEquals(R.drawable.ic_download, DropIcon.glyphFor("org.lineageos.updater"));
+        assertEquals("YouTube Music is music, not video", R.drawable.ic_music,
+                DropIcon.glyphFor("com.google.android.apps.youtube.music"));
     }
 
     @Test

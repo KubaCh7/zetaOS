@@ -146,7 +146,8 @@ final class DropIcon extends Drawable {
         if (p.equals("com.zetaos.drop")) return R.drawable.ic_settings; // zetaOS Ustawienia
         if (p.contains("dialer")) return R.drawable.ic_phone;
         if (p.contains("contacts")) return R.drawable.ic_contacts;
-        if (p.contains("messaging") || p.contains("mms")) return R.drawable.ic_messages;
+        if (p.contains("messaging") || p.contains("mms") || p.contains("whatsapp") || p.contains("telegram")
+                || p.contains("securesms") || p.contains("messenger")) return R.drawable.ic_messages;
         if (p.contains("aperture") || p.contains("snap") || p.contains("camera")) return R.drawable.ic_camera;
         if (p.contains("gallery") || p.contains("photos")) return R.drawable.ic_gallery;
         if (p.contains("deskclock")) return R.drawable.ic_clock;
@@ -163,7 +164,7 @@ final class DropIcon extends Drawable {
         if (p.contains("youtube")) return R.drawable.ic_play;
         if (p.contains("vending") || p.contains("aurora") || p.contains("fdroid")) return R.drawable.ic_bag;
         if (p.contains("fmradio") || p.contains("radio")) return R.drawable.ic_radio;
-        if (p.contains("downloads")) return R.drawable.ic_download;
+        if (p.contains("downloads") || p.contains("updater")) return R.drawable.ic_download;
         return 0;
     }
 
