@@ -55,18 +55,28 @@ Repo w drzewie Androida użytkownika leży jako `~/zetaos/vendor/zetaos` (WSL2, 
   zip z `out/target/product/jackpotlte/` na `D:\zetaos.zip`, w PowerShell `adb reboot recovery`
   i `adb sideload D:\zetaos.zip` (na „Signature verification failed” Yes; 47% to normalny koniec).
 
-## Zrobione, jeszcze nie sprawdzone na telefonie
+## Zrobione (wersja 136)
 
 - Etap 1: nowe ikony wektorowe, wyglądy Złote / Kolorowe / Szkło (menu ekranu głównego), te same
-  glify w kaflach panelu ZetaDrop. Wersja 126.
-- Etap 2: ZetaWalls (Tapety). Menu „Tapeta” i Ustawienia zetaOS otwierają ją.
+  glify w kaflach panelu. Sprawdzone na telefonie testami (przełączanie stylów); wygląd ocenia user.
+- Etap 2: ZetaWalls (Tapety). Menu „Tapeta” i Ustawienia zetaOS (Wyświetlacz) ją otwierają.
+- Ikony wolno upuścić w dowolne puste miejsce siatki (puste komórki `empty:` w `HomeLayout`).
+- Etap 3 (kod gotowy, NIE sprawdzony na telefonie): panel zetaOS zamiast panelu Androida.
+  14 kafli (4 w rzędzie), karta muzyki, powiadomienia z przesunięciem, akcjami, odpowiedzią,
+  grupami, odłożeniem i „Wyczyść wszystko”, pociągnięcie z całej górnej krawędzi (pasek 22 dp),
+  blokada panelu Androida `StatusBarManager.disable(DISABLE_EXPAND)` z bezpiecznikiem (flaga jest
+  przypięta do procesu ZetaDrop, `onDestroy` i brak nasłuchu powiadomień ją zdejmują; przełącznik
+  „Panel zetaOS zamiast panelu Androida” w Ustawieniach Kropli). Nie zrobione: zmiana kolejności
+  kafli, kafel Nagrywanie tylko otwiera Recorder, Hotspot tylko otwiera stronę Androida.
+- Etap 4 (łatka gotowa, NIE zbudowana ani niesprawdzona na telefonie): `patches/Trebuchet/` skraca
+  limit przytrzymania w ostatnich aplikacjach 300 do 140 ms i daje wibrację w chwili rozpoznania.
+  `tools/apply_patches.sh` nakleja ją (też automatycznie z `vendorsetup.sh`). Sprawdzona tylko tym, że
+  nakłada się na czysty plik z LineageOS 18.1. Wymaga pełnego builda (`mka bacon`) i flasha.
 
-## Następne (czwartek po 7:01, po resecie limitu; teraz nie ruszać)
+## Następne
 
-- ETAP 3: panel zetaOS zamiast panelu Androida. Najpierw plan do zatwierdzenia: powiadomienia
-  z przesuwaniem i akcjami, karta muzyki, suwaki, wszystkie kafle, pociągnięcie z całej górnej
-  krawędzi, na końcu blokada panelu Androida z bezpiecznikiem (`docs/NOTATKI.md`, punkty 1 i 2).
-- ETAP 4: przytrzymanie paska na dole: łatka w Trebuchet (`patches/Trebuchet`), pełny build.
+- Wyniki z telefonu: Etap 3 (panel, powiadomienia, blokada panelu Androida) i Etap 4 po flashu.
+- Własne aplikacje (Galeria, Kalendarz).
 
 ## Co dalej
 

@@ -77,10 +77,23 @@ podgląd i ustawienie na ekranie głównym, blokady albo obu (`WallpaperManager`
 „Tapeta” na ekranie głównym i Ustawienia zetaOS (Wyświetlacz). Podpis platformy, bez
 `privileged`. Prosto do podglądu: `adb shell am start -n com.zetaos.walls/.WallsActivity --ei preview 3`.
 
+## Panel zetaOS zamiast panelu Androida
+
+Pociągnięcie z całej górnej krawędzi otwiera panel zetaOS (14 kafli, karta muzyki, powiadomienia
+z przesunięciem, akcjami i odpowiedzią). Panel Androida jest wtedy wyłączony przez
+`StatusBarManager.disable`. Bezpiecznik: flaga znika sama, gdy ZetaDrop przestaje działać albo nie
+ma nasłuchu powiadomień; przełącznik w Ustawieniach Kropli też ją zdejmuje.
+
+## Łatki do cudzych aplikacji
+
+`patches/Trebuchet`: szybsze rozpoznanie przytrzymania w ostatnich aplikacjach i wibracja.
+`tools/apply_patches.sh` nakleja je na `packages/apps/Trebuchet` (`vendorsetup.sh` robi to przy
+`source build/envsetup.sh`). Działa dopiero po pełnym buildzie i flashu.
+
 ## Ekran główny: dock, foldery, przenoszenie ikon
 
 - **Menu:** przytrzymaj ikonę albo puste miejsce. Otwiera się szklana karta.
-- **Przenoszenie:** przytrzymaj ikonę, a potem przesuń palec. Przytrzymanie przy krawędzi
+- **Przenoszenie:** przytrzymaj ikonę, a potem przesuń palec. Puść ją w dowolnym pustym miejscu siatki: stanie dokładnie tam. Przytrzymanie przy krawędzi
   ekranu przewraca stronę (także na nową, pustą).
 - **Folder:** upuść ikonę na inną ikonę. Dotknięcie folderu otwiera kartę, nazwę można
   zmienić, przytrzymanie ikony w środku wyjmuje ją z folderu.

@@ -1,0 +1,46 @@
+diff --git a/quickstep/src/com/android/quickstep/util/MotionPauseDetector.java b/quickstep/src/com/android/quickstep/util/MotionPauseDetector.java
+index f60f7ad..c4f206d 100644
+--- a/quickstep/src/com/android/quickstep/util/MotionPauseDetector.java
++++ b/quickstep/src/com/android/quickstep/util/MotionPauseDetector.java
+@@ -38,12 +38,12 @@ public class MotionPauseDetector {
+     private static final float RAPID_DECELERATION_FACTOR = 0.6f;
+ 
+     /** If no motion is added for this amount of time, assume the motion has paused. */
+-    private static final long FORCE_PAUSE_TIMEOUT = 300;
++    private static final long FORCE_PAUSE_TIMEOUT = 140; // zetaOS: 300 felt like the swipe did nothing
+ 
+     /**
+      * After {@link #mMakePauseHarderToTrigger}, must move slowly for this long to trigger a pause.
+      */
+-    private static final long HARDER_TRIGGER_TIMEOUT = 400;
++    private static final long HARDER_TRIGGER_TIMEOUT = 220; // zetaOS: was 400
+ 
+     private final float mSpeedVerySlow;
+     private final float mSpeedSlow;
+@@ -186,6 +186,7 @@ public class MotionPauseDetector {
+             if (mIsPaused) {
+                 AccessibilityManagerCompat.sendPauseDetectedEventToTest(mContext);
+                 mHasEverBeenPaused = true;
++                zetaTick();
+             }
+             if (mOnMotionPauseListener != null) {
+                 mOnMotionPauseListener.onMotionPauseChanged(mIsPaused);
+@@ -193,6 +194,18 @@ public class MotionPauseDetector {
+         }
+     }
+ 
++    /** zetaOS: a short tick the moment the hold is recognised, so the finger knows it is time to let go. */
++    private void zetaTick() {
++        try {
++            android.os.Vibrator v = mContext.getSystemService(android.os.Vibrator.class);
++            if (v != null && v.hasVibrator()) {
++                v.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK));
++            }
++        } catch (RuntimeException ignored) {
++            // no vibration: the hold still works
++        }
++    }
++
+     public void clear() {
+         mVelocityProvider.clear();
+         mPreviousVelocity = null;

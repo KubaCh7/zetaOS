@@ -105,6 +105,20 @@ for app in ('ZetaHome', 'ZetaDrop', 'ZetaWalls'):
         check('%s: zrodla zmienione od ostatniego commita, wiec versionCode jest wyzszy (%d -> %d)'
               % (app, old_code, codes[app]), codes[app] > old_code, 'podbij versionCode o 2 w obu manifestach')
 
+# 3c. Lapki do cudzych aplikacji (patches/<Aplikacja>/*.patch): to diff, ktory dotyka jednego pliku z tej aplikacji
+pdir = os.path.join(ROOT, 'patches')
+bad_patch = []
+if os.path.isdir(pdir):
+    for app in sorted(os.listdir(pdir)):
+        for f in sorted(os.listdir(os.path.join(pdir, app))):
+            if not f.endswith('.patch'):
+                continue
+            body = read('patches/%s/%s' % (app, f))
+            if not body.startswith('diff --git ') or '\n@@ ' not in body or '\r' in body:
+                bad_patch.append('%s/%s' % (app, f))
+check('lapki w patches/ sa poprawnymi diffami (LF)', not bad_patch, ', '.join(bad_patch))
+check('tools/apply_patches.sh istnieje', os.path.exists(os.path.join(ROOT, 'tools', 'apply_patches.sh')))
+
 # 4. XML: overlaye, manifesty, zasoby
 broken = []
 for top in ('overlay', 'overlays', 'packages', 'permissions', 'fonts'):
