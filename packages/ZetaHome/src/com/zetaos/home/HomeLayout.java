@@ -20,7 +20,10 @@ final class HomeLayout {
     static final int DOCK = -1, FIRST = 0;
     static final int DOCK_SIZE = 4;
 
-    /** An app ("package/class"), a first-page slot ("slot:phone") or a folder. */
+    /** Key of an empty cell: lets icons stand anywhere on a page's grid, not only side by side. */
+    static final String EMPTY = "empty:";
+
+    /** An app ("package/class"), a first-page slot ("slot:phone"), an empty cell or a folder. */
     static final class Item {
         final String key;       // null for a folder
         String name;            // folder name
@@ -40,9 +43,13 @@ final class HomeLayout {
 
         boolean isSlot() { return key != null && key.startsWith("slot:"); }
 
+        static Item space() { return new Item(EMPTY, null, null); }
+
+        boolean isSpace() { return EMPTY.equals(key); }
+
         /** Package of an app item, or null for slots and folders. */
         String pkg() {
-            if (key == null || isSlot()) return null;
+            if (key == null || isSlot() || isSpace()) return null;
             int slash = key.indexOf('/');
             return slash < 0 ? key : key.substring(0, slash);
         }
@@ -76,6 +83,7 @@ final class HomeLayout {
             }
         } catch (JSONException ignored) { }
         if (dockJson != null) l.dock.addAll(items(dockJson));
+        for (int i = l.dock.size() - 1; i >= 0; i--) if (l.dock.get(i).isSpace()) l.dock.remove(i); // the dock is always packed
         while (l.dock.size() > DOCK_SIZE) l.first.add(l.dock.remove(l.dock.size() - 1));
         for (int i = l.dock.size() - 1; i >= 0; i--) {
             if (l.dock.get(i).isFolder()) l.first.add(l.dock.remove(i)); // the dock holds apps only
@@ -88,6 +96,7 @@ final class HomeLayout {
             l.dockOn = false;
             l.setDock(true);
         }
+        l.prune();
         return l;
     }
 
@@ -242,7 +251,16 @@ final class HomeLayout {
         else if (f.items.isEmpty()) list.remove(i);
     }
 
+    /** Empty cells at the end of a page mean nothing: they go. */
+    private void trim() {
+        for (int c = FIRST; c <= pages.size(); c++) {
+            List<Item> list = container(c);
+            while (!list.isEmpty() && list.get(list.size() - 1).isSpace()) list.remove(list.size() - 1);
+        }
+    }
+
     private void prune() {
+        trim();
         for (int i = pages.size() - 1; i >= 0; i--) if (pages.get(i).isEmpty()) pages.remove(i);
     }
 
@@ -264,6 +282,28 @@ final class HomeLayout {
         if (from == target && to > fi) to--; // the list got shorter in front of the target
         to = Math.max(0, Math.min(target.size(), to));
         target.add(to, it);
+        prune();
+        return true;
+    }
+
+    /**
+     * Puts an item into an empty cell of a page (cell = row * 4 + column), wherever it is:
+     * the cell it leaves stays empty and the others do not move. False when the cell is
+     * taken, past what a page holds ({@code cap}) or the move is not possible. The dock
+     * is not a grid and does not take part.
+     */
+    boolean moveToCell(int fc, int fi, int tc, int cell, int cap) {
+        List<Item> from = container(fc);
+        if (from == null || fi < 0 || fi >= from.size() || tc == DOCK || cell < 0 || cell >= Math.max(1, cap)) return false;
+        if (from.get(fi).isSpace()) return false;
+        if (tc == pages.size() + 1) pages.add(new ArrayList<>());
+        List<Item> target = container(tc);
+        if (target == null) { prune(); return false; }
+        if ((from == target && fi == cell) || (cell < target.size() && !target.get(cell).isSpace())) { prune(); return false; }
+        Item it = from.get(fi);
+        if (fc == DOCK) from.remove(fi); else from.set(fi, Item.space());
+        while (target.size() <= cell) target.add(Item.space());
+        target.set(cell, it);
         prune();
         return true;
     }
@@ -299,14 +339,21 @@ final class HomeLayout {
     void reflow(int firstCap, int pageCap) {
         firstCap = Math.max(1, firstCap);
         pageCap = Math.max(1, pageCap);
+        trim();
         List<Item> spill = new ArrayList<>();
-        while (first.size() > firstCap) spill.add(0, first.remove(first.size() - 1));
+        while (first.size() > firstCap) {
+            Item last = first.remove(first.size() - 1);
+            if (!last.isSpace()) spill.add(0, last);
+        }
         for (int p = 0; p < pages.size() || !spill.isEmpty(); p++) {
             if (p == pages.size()) pages.add(new ArrayList<>());
             List<Item> page = pages.get(p);
             page.addAll(0, spill);
             spill = new ArrayList<>();
-            while (page.size() > pageCap) spill.add(0, page.remove(page.size() - 1));
+            while (page.size() > pageCap) {
+                Item last = page.remove(page.size() - 1);
+                if (!last.isSpace()) spill.add(0, last); // an empty cell does not travel
+            }
         }
         prune();
     }
@@ -322,7 +369,7 @@ final class HomeLayout {
         if (on) {
             if (dock.isEmpty()) {
                 for (int i = 0; i < first.size() && dock.size() < DOCK_SIZE; ) {
-                    if (first.get(i).isFolder()) { i++; continue; }
+                    if (first.get(i).isFolder() || first.get(i).isSpace()) { i++; continue; }
                     dock.add(first.remove(i));
                 }
             }

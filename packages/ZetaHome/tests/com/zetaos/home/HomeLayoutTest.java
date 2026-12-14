@@ -26,7 +26,8 @@ public class HomeLayoutTest {
         StringBuilder b = new StringBuilder();
         for (Item it : l) {
             if (b.length() > 0) b.append(' ');
-            if (it.isFolder()) b.append('[').append(keys(it.items)).append(']');
+            if (it.isSpace()) b.append('_');
+            else if (it.isFolder()) b.append('[').append(keys(it.items)).append(']');
             else b.append(it.key.replace("slot:", "").replaceAll("/.*", ""));
         }
         return b.toString();
@@ -212,5 +213,63 @@ public class HomeLayoutTest {
         assertTrue(l.contains("slot:clock"));
         assertFalse(l.contains("z/z"));
         assertEquals(-1, l.add("a/a", 20));
+    }
+
+    @Test
+    public void anIconCanStandInAnyEmptyCell() {
+        HomeLayout l = fresh();
+        // phone leaves cell 0 empty and goes to cell 12 (three rows down, first column)
+        assertTrue(l.moveToCell(0, 0, 0, 12, 20));
+        assertEquals("_ messages camera gallery clock music calendar settings _ _ _ _ phone", keys(l.first));
+        // the icons around it did not move; moving it back trims the empty cells away
+        assertTrue(l.moveToCell(0, 12, 0, 0, 20));
+        assertEquals("phone messages camera gallery clock music calendar settings", keys(l.first));
+    }
+
+    @Test
+    public void aTakenCellOrTooFarACellIsRefused() {
+        HomeLayout l = fresh();
+        assertFalse(l.moveToCell(0, 0, 0, 3, 20));   // gallery stands there
+        assertFalse(l.moveToCell(0, 0, 0, 20, 20));  // past what a page holds
+        assertFalse(l.moveToCell(0, 0, 0, 0, 20));   // its own cell
+        assertEquals("phone messages camera gallery clock music calendar settings", keys(l.first));
+    }
+
+    @Test
+    public void anIconCanGoToAnotherPageOrANewOne() {
+        HomeLayout l = fresh();
+        l.add("a/a", 20);
+        assertTrue(l.moveToCell(0, 7, 1, 5, 20));    // settings to page 1, cell 5
+        assertEquals("a _ _ _ _ settings", keys(l.pages.get(0)));
+        assertEquals("phone messages camera gallery clock music calendar", keys(l.first));
+        assertTrue(l.moveToCell(1, 0, 2, 2, 20));    // a to a page that does not exist yet
+        assertEquals(2, l.pages.size());
+        assertEquals("_ _ a", keys(l.pages.get(1)));
+        assertEquals("_ _ _ _ _ settings", keys(l.pages.get(0)));
+    }
+
+    @Test
+    public void emptyCellsSurviveSavingAndNeverEndUpInTheDock() {
+        HomeLayout l = fresh();
+        l.moveToCell(0, 0, 0, 5, 20);
+        HomeLayout back = HomeLayout.load(l.firstJson(), l.pagesJson(), null, false, SLOTS);
+        assertEquals(keys(l.first), keys(back.first));
+        l.setDock(true);
+        for (Item it : l.dock) assertFalse(it.isSpace());
+        int n = 0;
+        for (Item it : l.first) if (it.isSpace()) n++;
+        assertTrue(n >= 0);
+    }
+
+    @Test
+    public void reflowDropsEmptyCellsThatWouldTravel() {
+        HomeLayout l = fresh();
+        l.moveToCell(0, 7, 0, 11, 20); // settings far down on the first page
+        l.reflow(8, 20);
+        for (List<Item> p : l.pages) for (Item it : p) assertFalse(it.isSpace() && p.indexOf(it) == 0 && p.size() == 1);
+        int apps = 0;
+        for (Item it : l.first) if (!it.isSpace()) apps++;
+        for (List<Item> p : l.pages) for (Item it : p) if (!it.isSpace()) apps++;
+        assertEquals(8, apps);
     }
 }

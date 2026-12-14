@@ -1435,16 +1435,17 @@ public class HomeActivity extends Activity {
 
     private void fillGrid(GridLayout grid, List<HomeLayout.Item> items, int container) {
         grid.removeAllViews();
-        int shown = 0;
         for (int i = 0; i < items.size(); i++) {
-            View cell = buildCell(items.get(i), container, i, 64, true);
-            if (cell == null) continue;
+            HomeLayout.Item it = items.get(i);
+            View cell = it.isSpace() ? null : buildCell(it, container, i, 64, true);
+            // An empty cell (or an app that is gone) keeps its place: the icons around it stay put.
+            if (cell == null) cell = new View(this);
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
-                    GridLayout.spec(shown / 4), GridLayout.spec(shown % 4, 1f));
+                    GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1f));
             lp.width = 0;
-            lp.topMargin = shown >= 4 ? Ui.u(22) : 0;
+            lp.height = Ui.u(64 + 7 + 16);
+            lp.topMargin = i >= 4 ? Ui.u(22) : 0;
             grid.addView(cell, lp);
-            shown++;
         }
     }
 
@@ -1699,12 +1700,41 @@ public class HomeActivity extends Activity {
             // reading order: rows above, and in the same row what lies left of the point
             if (y > whole.bottom || (y >= whole.top && x > whole.centerX())) to = ci.index + 1;
         }
+        if (!done && target != HomeLayout.DOCK) done = dropIntoEmptyCell(fromContainer, fromIndex, target, cells, x, y);
         if (!done) done = layout.move(fromContainer, fromIndex, target, to);
         if (done) {
             layout.reflow(firstCap(), pageCap());
             saveLayout();
         }
         return done;
+    }
+
+    /** Where the icon grid of a page sits on the screen: the first page's grid, or a page minus its side padding. */
+    private RectF gridRect(int container) {
+        if (container == HomeLayout.FIRST) return firstGrid == null ? null : restRect(firstGrid);
+        RectF r = restRect(pager.getChildAt(Math.min(container, pager.getChildCount() - 1)));
+        if (r == null) return null;
+        float pad = Ui.u(24);
+        return new RectF(r.left + pad, r.top, r.right - pad, r.bottom);
+    }
+
+    /**
+     * An icon let go over an empty cell of the grid stands exactly there; the cell it came
+     * from stays empty. False when the point is on an icon's own cell: then it is a move
+     * between icons.
+     */
+    private boolean dropIntoEmptyCell(int fc, int fi, int target, List<View> cells, float x, float y) {
+        RectF g = gridRect(target);
+        if (g == null || g.width() <= 0 || y < g.top) return false;
+        float rowH = Ui.u(64 + 7 + 16);
+        for (View c : cells) {
+            RectF whole = restRect(c);
+            if (whole != null) { rowH = whole.height(); break; }
+        }
+        int col = Math.max(0, Math.min(3, (int) ((x - g.left) / (g.width() / 4f))));
+        int row = Math.max(0, (int) ((y - g.top) / (rowH + Ui.uf(22))));
+        int cap = target == HomeLayout.FIRST ? firstCap() : pageCap();
+        return layout.moveToCell(fc, fi, target, Math.min(row * 4 + col, cap - 1), cap);
     }
 
     private void updateDots() {

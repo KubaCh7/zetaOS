@@ -183,6 +183,29 @@ public class HomeRenderTest {
     }
 
     @Test
+    public void iconDroppedOnAnEmptyCellStandsThereAndLeavesItsOwnEmpty() {
+        HomeActivity a = start();
+        View phone = cell(a, "Phone");
+        int camX = onScreen(cell(a, "Camera"))[0];
+        int[] p0 = onScreen(phone);
+        int[] row2 = onScreen(cell(a, "Clock")); // second row
+        int pitch = row2[1] - p0[1];
+        // two rows below Phone, same column: nothing is there
+        float x = p0[0] + phone.getWidth() / 2f, y = p0[1] + phone.getHeight() / 2f + 2 * pitch;
+        assertTrue(a.dropAt(0, 0, x, y));
+        a.rebuildPages();
+        Shot.settle();
+        assertTrue("Phone's old cell is empty", a.layout.first.get(0).isSpace());
+        assertEquals("slot:phone", a.layout.first.get(8).key);
+        assertEquals("Camera did not move", "slot:camera", a.layout.first.get(2).key);
+        int[] p1 = onScreen(cell(a, "Phone"));
+        assertEquals(p0[0], p1[0], 2f);
+        assertEquals(p0[1] + 2 * pitch, p1[1], 2f);
+        assertEquals(camX, onScreen(cell(a, "Camera"))[0], 2f);
+        Shot.save(Shot.render(a, wall), "icon_free_cell");
+    }
+
+    @Test
     public void threeIconLooks() {
         for (String look : new String[] {"gold", "color", "glass"}) {
             prefs("icons", look);
