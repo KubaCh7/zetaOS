@@ -139,7 +139,8 @@ public class DropService extends Service
             Log.e(TAG, "Cannot add drop window", e);
             view = null;
         }
-        if (view != null) addGrab();
+        if (view != null) { addGrab(); addEdge(); }
+        syncShade();
 
         registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         registerReceiver(unlock, new IntentFilter(Intent.ACTION_USER_PRESENT));
@@ -186,8 +187,11 @@ public class DropService extends Service
         controllers.clear();
         if (view != null) try { wm.removeView(view); } catch (RuntimeException ignored) { }
         if (grab != null) try { wm.removeView(grab); } catch (RuntimeException ignored) { }
+        if (edge != null) try { wm.removeView(edge); } catch (RuntimeException ignored) { }
+        shade(false); // never leave the phone without a pull-down panel
         view = null; // late callbacks must not touch a window that is gone
         grab = null;
+        edge = null;
         if (qs != null) { qs.hide(); qs.destroy(); }
         super.onDestroy();
     }
@@ -200,6 +204,7 @@ public class DropService extends Service
         if (Prefs.MODE.equals(key)) Prefs.applySystemStyle(this, Prefs.mode(p));
         render();
         updateGrab();
+        syncShade();
     }
 
     // ------------------------------------------------------------- battery
@@ -350,6 +355,11 @@ public class DropService extends Service
     }
 
     // ------------------------------------------------------- notifications
+
+    /** A notification came or went: an open panel shows it at once. */
+    void notesChanged() {
+        if (qs != null && qs.showing()) qs.refreshNotes();
+    }
 
     void onNotificationPosted(StatusBarNotification sbn,
             android.service.notification.NotificationListenerService.RankingMap ranking) {
@@ -559,6 +569,87 @@ public class DropService extends Service
         if (!prefs.getBoolean(Prefs.QS, true)) return;
         if (qs == null) qs = new QsPanel(this);
         qs.show();
+        // Fuse: if our panel could not open, Android's must work again.
+        if (!qs.showing()) { shadeBroken = true; syncShade(); }
+    }
+
+    // ---------------------------------------------------- the whole top edge
+
+    private android.view.View edge;
+    private WindowManager.LayoutParams edgeLp;
+    private boolean shadeBroken;
+    /** One manager for the life of the service: the disable flags belong to its token. */
+    private static Object statusBar;
+
+    /** A strip along the whole top edge: pulled down, it opens our panel (Android's is switched off). */
+    private void addEdge() {
+        final float d = getResources().getDisplayMetrics().density;
+        edge = new android.view.View(this);
+        edgeLp = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, Math.round(22 * d),
+                TYPE_SYSTEM_ERROR,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        edgeLp.gravity = Gravity.TOP;
+        edgeLp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        edgeLp.setFitInsetsTypes(0);
+        edgeLp.setTitle("ZetaDropEdge");
+        trusted(edgeLp);
+        final float[] downY = new float[1];
+        final boolean[] fired = new boolean[1];
+        edge.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: downY[0] = e.getRawY(); fired[0] = false; break;
+                case MotionEvent.ACTION_MOVE:
+                    if (!fired[0] && e.getRawY() - downY[0] > 16 * d) { fired[0] = true; openQs(); }
+                    break;
+                default: break;
+            }
+            return true;
+        });
+        try { wm.addView(edge, edgeLp); } catch (RuntimeException e) { edge = null; }
+    }
+
+    /** True while Android's own pull-down panel is switched off. */
+    private boolean shadeOff;
+
+    /**
+     * Keeps the strip and Android's panel in step. Android's panel is off only while the
+     * strip is there, our panel works and the notification listener is connected. The system
+     * also drops the flag by itself when this process dies (it is tied to our binder), and
+     * onDestroy clears it too: the phone is never left without a panel.
+     */
+    void syncShade() {
+        boolean want = edge != null && !shadeBroken && Prefs.enabled(prefs) && prefs.getBoolean(Prefs.QS, true)
+                && prefs.getBoolean(Prefs.REPLACE, true) && NotifListener.instance != null;
+        if (edge != null) {
+            int f = edgeLp.flags;
+            if (want) edgeLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            else edgeLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            if (f != edgeLp.flags) {
+                try { wm.updateViewLayout(edge, edgeLp); } catch (RuntimeException ignored) { }
+            }
+        }
+        if (want != shadeOff) shade(want);
+    }
+
+    private void shade(boolean off) {
+        try {
+            if (statusBar == null) statusBar = getSystemService("statusbar");
+            if (statusBar == null) return;
+            // StatusBarManager.disable(DISABLE_EXPAND) / disable(DISABLE_NONE)
+            statusBar.getClass().getMethod("disable", int.class).invoke(statusBar, off ? 0x00010000 : 0);
+            shadeOff = off;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.w(TAG, "Could not switch Android's panel " + (off ? "off" : "on"), e);
+            shadeOff = false;
+            shadeBroken = true; // no switch: the strip must not steal touches either
+            if (edge != null && edgeLp != null) {
+                edgeLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                try { wm.updateViewLayout(edge, edgeLp); } catch (RuntimeException ignored) { }
+            }
+        }
     }
 
     /** The grab area works only while the drop shows no card and quick settings are on. */

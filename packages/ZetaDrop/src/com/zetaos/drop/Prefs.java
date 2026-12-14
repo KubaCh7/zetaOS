@@ -29,6 +29,7 @@ final class Prefs {
     static final String REST = "rest";        // show the small drop when idle
     static final String HAPTIC = "haptic";    // tick on volume steps
     static final String QS = "qs";            // pull the drop down for quick settings
+    static final String REPLACE = "replace_shade"; // our panel instead of Android's (pull from the whole top edge)
 
     static final int[] SWATCHES = {0xFFF2D18F, 0xFFFF6B8B, 0xFFFF9F0A, 0xFF30D158,
             0xFF64D2FF, 0xFF0A84FF, 0xFFBF5AF2, 0xFFE5E5EA};

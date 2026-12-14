@@ -67,6 +67,9 @@ public class SettingsActivity extends ZetaPage implements SharedPreferences.OnSh
         pref(g, R.drawable.g_speaker, L.t("Wibracja przy głośności", "Tick on volume steps"), null, Prefs.HAPTIC, false);
         pref(g, R.drawable.g_drop, L.t("Szybkie ustawienia z kropli", "Quick settings from the drop"),
                 L.t("Pociągnij kroplę w dół", "Pull the drop down"), Prefs.QS, false);
+        pref(g, R.drawable.g_drop, L.t("Panel zetaOS zamiast panelu Androida", "zetaOS panel instead of Android's"),
+                L.t("Pociągnięcie z całej górnej krawędzi. Wyłącz, jeśli coś nie działa", "Pull from the whole top edge. Turn off if something breaks"),
+                Prefs.REPLACE, false);
         pref(g, R.drawable.g_phone, L.t("Połączenia w kropli", "Calls in the drop"), null, Prefs.ACT_CALL, false);
         pref(g, R.drawable.g_music, L.t("Muzyka", "Music"), null, Prefs.ACT_MUSIC, false);
         pref(g, R.drawable.g_battery, L.t("Ładowanie", "Charging"), null, Prefs.ACT_CHARGE, false);

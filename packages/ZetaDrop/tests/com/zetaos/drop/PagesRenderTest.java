@@ -161,6 +161,21 @@ public class PagesRenderTest {
         }
     }
 
+    @Test
+    public void panelHasEveryTileAndTheNotificationLine() {
+        QsPanel qs = new QsPanel(app);
+        qs.show();
+        Shot.advance(900);
+        java.io.StringWriter sw = new java.io.StringWriter();
+        qs.dump(new java.io.PrintWriter(sw, true));
+        String d = sw.toString();
+        String[] names = {"wifi", "bluetooth", "torch", "dnd", "airplane", "location", "dark", "rotate", "saver",
+                "hotspot", "data", "nfc", "record", "ringer"};
+        for (int i = 0; i < names.length; i++) assertTrue(d, d.contains("zeta.qs.tile." + i + "=" + names[i] + ","));
+        assertTrue(d, d.contains("zeta.qs.notes=0,music=false"));
+        qs.destroy();
+    }
+
     /**
      * The panel as the phone shows it: opened, closed, opened again while still closing.
      * One window, kept between openings and hidden (no surface, no touch) while closed.
