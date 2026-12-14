@@ -6,7 +6,7 @@ ROOT="$(dirname "$D")"
 . "$D/lib.sh"
 need_phone || exit 1
 FAIL=0
-for N in ZetaDrop ZetaHome ZetaWalls; do
+for N in ZetaDrop ZetaHome ZetaWalls ZetaApps; do
     OUT="$(adbq install -r "$(apath "$ROOT/prebuilt/$N.apk")")"
     case "$OUT" in
         *Success*) echo "$N: zainstalowano" ;;
@@ -17,6 +17,8 @@ done
 # Na ROM-ie sprzed poprawki ZetaHome nie moze czytac tapety przez uprawnienie systemowe:
 # to uprawnienie daje mu tapete do szkla. Po nowym pelnym buildzie nie jest juz potrzebne.
 adbq shell pm grant com.zetaos.home android.permission.READ_EXTERNAL_STORAGE > /dev/null
+# Zegar, Galeria i Dyktafon: zdjecia i mikrofon bez pytania.
+for PERM in READ_EXTERNAL_STORAGE RECORD_AUDIO; do adbq shell pm grant com.zetaos.apps android.permission.$PERM > /dev/null; done
 # Nasluch powiadomien dla kropli (aplikacja nie moze wlaczyc go sobie sama).
 adbq shell cmd notification allow_listener com.zetaos.drop/com.zetaos.drop.NotifListener > /dev/null
 # Ekran glowny od nowa, zeby szklo wczytalo tapete.

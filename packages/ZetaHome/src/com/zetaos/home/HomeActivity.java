@@ -877,11 +877,11 @@ public class HomeActivity extends Activity {
         if (cn == null) return null;
         for (App a : allApps) {
             if (it.key.equals(a.launch.getComponent().flattenToString())) {
-                return DropIcon.of(this, cn.getPackageName(), fresh(a.raw), tile);
+                return DropIcon.of(this, cn.getPackageName(), cn.getClassName(), fresh(a.raw), tile);
             }
         }
         try {
-            return DropIcon.of(this, cn.getPackageName(), getPackageManager().getActivityIcon(cn), tile);
+            return DropIcon.of(this, cn.getPackageName(), cn.getClassName(), getPackageManager().getActivityIcon(cn), tile);
         } catch (PackageManager.NameNotFoundException e) {
             return null;
         }
@@ -1360,7 +1360,7 @@ public class HomeActivity extends Activity {
         if (!show) return;
         App a = adapter.getItem(0);
         bestName.setText(a.label);
-        bestIcon.setImageDrawable(DropIcon.of(this, a.pkg, fresh(a.raw), 0xFF050506));
+        bestIcon.setImageDrawable(DropIcon.of(this, a.pkg, a.launch.getComponent().getClassName(), fresh(a.raw), 0xFF050506));
     }
 
     private static android.graphics.drawable.Drawable fresh(android.graphics.drawable.Drawable d) {
@@ -1790,7 +1790,7 @@ public class HomeActivity extends Activity {
                     a.key = Search.fold(a.label);
                     a.pkg = ri.activityInfo.packageName;
                     a.raw = ri.loadIcon(pm);
-                    a.icon = DropIcon.of(this, a.pkg, fresh(a.raw), DropIcon.TILE_SHEET);
+                    a.icon = DropIcon.of(this, a.pkg, a.launch.getComponent().getClassName(), fresh(a.raw), DropIcon.TILE_SHEET);
                     a.icon.setBounds(0, 0, Ui.u(60), Ui.u(60)); // shape and gradients built here, not while scrolling
                     a.launch = new Intent(Intent.ACTION_MAIN)
                             .addCategory(Intent.CATEGORY_LAUNCHER)

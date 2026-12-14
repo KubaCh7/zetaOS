@@ -1,0 +1,12 @@
+android_app {
+    name: "ZetaApps",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    certificate: "platform",
+    platform_apis: true,
+    // Not privileged: see ZetaHome. Everything here is a normal or signature permission.
+    system_ext_specific: true,
+    optimize: {
+        enabled: false,
+    },
+}

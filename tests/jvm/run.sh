@@ -1,6 +1,6 @@
 #!/bin/sh
 # Testy bez telefonu: logika (JUnit) i render prawdziwych ekranow do PNG (Robolectric).
-# Uzycie: tests/jvm/run.sh [unit|render|all] [ZetaHome|ZetaDrop|ZetaWalls]
+# Uzycie: tests/jvm/run.sh [unit|render|all] [ZetaHome|ZetaDrop|ZetaWalls|ZetaApps]
 # Raz wczesniej: tools/setup.sh i tests/jvm/setup.sh
 set -e
 D="$(cd "$(dirname "$0")" && pwd)"
@@ -15,7 +15,7 @@ unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 LIBS="$(ls "$C"/lib/*.jar | tr '\n' ':')"
 OUT="$ROOT/tests/out/render"
 STATUS=0
-for N in ZetaHome ZetaDrop ZetaWalls; do
+for N in ZetaHome ZetaDrop ZetaWalls ZetaApps; do
     [ -z "$ONLY" ] || [ "$ONLY" = "$N" ] || continue
     [ -d "$ROOT/packages/$N/tests" ] || continue
     # A build that fails must say why: its output is shown, not thrown away.

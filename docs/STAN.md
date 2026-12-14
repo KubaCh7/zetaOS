@@ -80,6 +80,14 @@ Repo w drzewie Androida użytkownika leży jako `~/zetaos/vendor/zetaos` (WSL2, 
   wariantów, osobna robota), ikony startowe tych aplikacji, Telefon (Dialer), Kalendarz (Etar),
   Galeria (brak definicji kolorów w jednym pliku), Aparat, Kalkulator. Układu ekranów overlay nie zmieni.
 
+- ZetaApps (`packages/ZetaApps`, wersja 138): własne aplikacje zetaOS w jednym APK: Zegar (alarmy z
+  usługą dzwonienia, minutnik, stoper), Galeria (siatka z MediaStore, przeglądarka zdjęć), Dyktafon
+  (nagrywanie, odtwarzanie). Styl z klocków ZetaPage (to samo szkło co Ustawienia), NIE jeszcze 1:1 z makiety
+  `docs/mockups/aplikacje-szklo.html`. Niesprawdzone na telefonie. install.sh daje im uprawnienia do zdjęć
+  i mikrofonu. Aplikacje systemowe Lineage zostają w telefonie obok.
+  Do zrobienia po kolei: Kalendarz, Pliki, Muzyka, Przeglądarka, Kontakty, Telefon (tylko nakładka na
+  dzwonienie, rola dialera osobno), Wiadomości (rola SMS to duży projekt), Aparat (duży projekt).
+
 ## Następne
 
 - Wyniki z telefonu: Etap 3 (panel, powiadomienia, blokada panelu Androida) i Etap 4 po flashu.

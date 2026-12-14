@@ -85,8 +85,11 @@ final class DropIcon extends Drawable {
     }
 
     /** Icon for a package: its glyph if we have one, else its own icon on the tile. */
-    static Drawable of(Context c, String pkg, Drawable own, int tile) {
-        int g = glyphFor(pkg);
+    static Drawable of(Context c, String pkg, Drawable own, int tile) { return of(c, pkg, null, own, tile); }
+
+    /** cls tells apart the apps that share a package (the zetaOS apps in com.zetaos.apps). */
+    static Drawable of(Context c, String pkg, String cls, Drawable own, int tile) {
+        int g = glyphFor(pkg, cls);
         if (g != 0) return glyph(c, g, tile);
         // Apple look: the app's own icon fills the squircle; Kropla look: shrunk onto the tile.
         if (style == GLASS) return new DropIcon(tile, own, false, GLASS_FILM, GLASS_FILM);
@@ -150,8 +153,16 @@ final class DropIcon extends Drawable {
      * Apps the user installed (TikTok, WhatsApp, Chrome...) always keep their own icon:
      * only packages of the system (Android, LineageOS, zetaOS) are matched.
      */
-    static int glyphFor(String pkg) {
+    static int glyphFor(String pkg) { return glyphFor(pkg, null); }
+
+    static int glyphFor(String pkg, String cls) {
         if (pkg == null) return 0;
+        if ("com.zetaos.apps".equals(pkg) && cls != null) {
+            if (cls.endsWith(".ClockActivity")) return R.drawable.ic_clock;
+            if (cls.endsWith(".GalleryActivity")) return R.drawable.ic_gallery;
+            if (cls.endsWith(".RecorderActivity")) return R.drawable.ic_mic;
+            return 0;
+        }
         String p = pkg.toLowerCase(java.util.Locale.ROOT);
         if (!p.startsWith("com.android.") && !p.startsWith("org.lineageos.") && !p.startsWith("com.zetaos.")) return 0;
         if (p.equals("com.zetaos.drop")) return R.drawable.ic_settings; // zetaOS Ustawienia

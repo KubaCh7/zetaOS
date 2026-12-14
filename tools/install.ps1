@@ -7,7 +7,7 @@ if ($state -ne "device") {
     exit 1
 }
 $fail = 0
-foreach ($n in @("ZetaDrop", "ZetaHome", "ZetaWalls")) {
+foreach ($n in @("ZetaDrop", "ZetaHome", "ZetaWalls", "ZetaApps")) {
     $apk = Join-Path $root ("prebuilt\" + $n + ".apk")
     $out = (& adb install -r $apk 2>&1 | Out-String)
     if ($out -match "Success") { Write-Host ($n + ": zainstalowano") }
@@ -16,6 +16,8 @@ foreach ($n in @("ZetaDrop", "ZetaHome", "ZetaWalls")) {
 }
 # Tapeta do szkla na ROM-ie sprzed poprawki, nasluch powiadomien dla kropli, ekran glowny od nowa.
 & adb shell pm grant com.zetaos.home android.permission.READ_EXTERNAL_STORAGE | Out-Null
+& adb shell pm grant com.zetaos.apps android.permission.READ_EXTERNAL_STORAGE | Out-Null
+& adb shell pm grant com.zetaos.apps android.permission.RECORD_AUDIO | Out-Null
 & adb shell cmd notification allow_listener com.zetaos.drop/com.zetaos.drop.NotifListener | Out-Null
 & adb shell am force-stop com.zetaos.home | Out-Null
 & adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME | Out-Null

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Buduje prebuilt/<Nazwa>.apk bez drzewa Androida: aapt2, javac, d8, zipalign, apksigner.
-# Uzycie: tools/build_apk.sh [ZetaHome|ZetaDrop|ZetaWalls|all]      (raz wczesniej: tools/setup.sh)
+# Uzycie: tools/build_apk.sh [ZetaHome|ZetaDrop|ZetaWalls|ZetaApps|all]      (raz wczesniej: tools/setup.sh)
 # NO_PREBUILT=1 buduje tylko do tools/.cache/out (tak robia testy).
 #
 # Wersje: manifest ma parzysty versionCode (tak buduje sie ROM), a APK stad dostaje numer
@@ -66,6 +66,6 @@ build() {
 }
 
 case "${1:-all}" in
-    all) build ZetaDrop; build ZetaHome; build ZetaWalls ;;
+    all) build ZetaDrop; build ZetaHome; build ZetaWalls; build ZetaApps ;;
     *) build "$1" ;;
 esac

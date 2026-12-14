@@ -77,6 +77,11 @@ podgląd i ustawienie na ekranie głównym, blokady albo obu (`WallpaperManager`
 „Tapeta” na ekranie głównym i Ustawienia zetaOS (Wyświetlacz). Podpis platformy, bez
 `privileged`. Prosto do podglądu: `adb shell am start -n com.zetaos.walls/.WallsActivity --ei preview 3`.
 
+## Własne aplikacje (ZetaApps)
+
+`packages/ZetaApps`: Zegar, Galeria i Dyktafon w stylu zetaOS (jeden APK, trzy ikony w szufladzie).
+Alarmy dzwonią też po restarcie telefonu. `./tools/install.sh` daje im dostęp do zdjęć i mikrofonu.
+
 ## Panel zetaOS zamiast panelu Androida
 
 Pociągnięcie z całej górnej krawędzi otwiera panel zetaOS (14 kafli, karta muzyki, powiadomienia
