@@ -1790,11 +1790,11 @@ public class HomeActivity extends Activity {
                     a.key = Search.fold(a.label);
                     a.pkg = ri.activityInfo.packageName;
                     a.raw = ri.loadIcon(pm);
-                    a.icon = DropIcon.of(this, a.pkg, a.launch.getComponent().getClassName(), fresh(a.raw), DropIcon.TILE_SHEET);
-                    a.icon.setBounds(0, 0, Ui.u(60), Ui.u(60)); // shape and gradients built here, not while scrolling
                     a.launch = new Intent(Intent.ACTION_MAIN)
                             .addCategory(Intent.CATEGORY_LAUNCHER)
                             .setClassName(a.pkg, ri.activityInfo.name);
+                    a.icon = DropIcon.of(this, a.pkg, ri.activityInfo.name, fresh(a.raw), DropIcon.TILE_SHEET);
+                    a.icon.setBounds(0, 0, Ui.u(60), Ui.u(60)); // shape and gradients built here, not while scrolling
                     list.add(a);
                 }
                 Collator col = Collator.getInstance(L.locale());

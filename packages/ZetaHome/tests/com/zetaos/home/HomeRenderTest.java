@@ -103,6 +103,18 @@ public class HomeRenderTest {
     }
 
     @Test
+    public void drawerListsTheInstalledApps() {
+        HomeActivity a = start();
+        a.openDrawer(false);
+        Shot.settle();
+        StringWriter sw = new StringWriter();
+        a.dump("", null, new PrintWriter(sw, true), new String[] {"--zeta"});
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("zeta\\.drawer\\.shown=(\\d+)").matcher(sw.toString());
+        assertTrue(sw.toString(), m.find());
+        assertTrue("the drawer shows the installed apps, not an empty list", Integer.parseInt(m.group(1)) > 0);
+    }
+
+    @Test
     public void drawerHidesTheHomeScreenAndIsSolid() {
         HomeActivity a = start();
         a.openDrawer(false);
