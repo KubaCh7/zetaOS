@@ -1026,8 +1026,49 @@ public class HomeActivity extends Activity {
         return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, cat);
     }
 
+    /** Old Lineage / Google apps and the zetaOS app that replaces each of them. */
+    private static final String[][] OWN = {
+        {"com.android.dialer", "PhoneActivity"}, {"com.google.android.dialer", "PhoneActivity"},
+        {"com.android.messaging", "MessagesActivity"}, {"com.google.android.apps.messaging", "MessagesActivity"},
+        {"org.lineageos.aperture", "CameraActivity"}, {"org.lineageos.snap", "CameraActivity"},
+        {"com.android.camera2", "CameraActivity"},
+        {"com.android.gallery3d", "GalleryActivity"}, {"org.lineageos.gallery", "GalleryActivity"},
+        {"com.android.deskclock", "ClockActivity"},
+        {"org.lineageos.eleven", "MusicActivity"},
+        {"org.lineageos.etar", "CalendarActivity"}, {"com.android.calendar", "CalendarActivity"},
+        {"com.android.contacts", "ContactsActivity"},
+        {"org.lineageos.recorder", "RecorderActivity"},
+        {"com.android.documentsui", "FilesActivity"},
+        {"org.lineageos.jelly", "BrowserActivity"},
+    };
+    private static final String[][] OWN_SLOT = {
+        {"phone", "PhoneActivity"}, {"messages", "MessagesActivity"}, {"camera", "CameraActivity"},
+        {"gallery", "GalleryActivity"}, {"clock", "ClockActivity"}, {"music", "MusicActivity"},
+        {"calendar", "CalendarActivity"},
+    };
+
+    private Intent ownIntent(String cls) {
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName("com.zetaos.apps", "com.zetaos.apps." + cls);
+        try {
+            return getPackageManager().resolveActivity(i, 0) != null ? i : null;
+        } catch (RuntimeException e) { return null; }
+    }
+
+    /** The zetaOS app standing in for this package, or null (not installed, or no stand-in). */
+    private Intent ownFor(String pkg) {
+        if (pkg == null) return null;
+        for (String[] o : OWN) if (o[0].equals(pkg)) return ownIntent(o[1]);
+        return null;
+    }
+
     private void launchSlot(Slot s, View from) {
         PackageManager pm = getPackageManager();
+        for (String[] o : OWN_SLOT) {
+            if (!o[0].equals(s.id)) continue;
+            Intent own = ownIntent(o[1]);
+            if (own != null) { start(own, from); return; }
+        }
         for (String p : s.packages) {
             Intent i = pm.getLaunchIntentForPackage(p);
             if (i != null) { start(i, from); return; }
@@ -1039,6 +1080,10 @@ public class HomeActivity extends Activity {
 
     /** Opens an app growing out of its icon, like on iPhone. */
     private void start(Intent i, View from) {
+        if (i.getComponent() != null && Intent.ACTION_MAIN.equals(i.getAction())) {
+            Intent own = ownFor(i.getComponent().getPackageName());
+            if (own != null) i = own;
+        }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             if (from != null && from.isAttachedToWindow()) {
@@ -1785,6 +1830,7 @@ public class HomeActivity extends Activity {
                     if (ri.activityInfo.packageName.equals(self)) continue;
                     // One "Ustawienia" in the drawer: ours, which links into Android's pages.
                     if (zetaSettings && ri.activityInfo.packageName.equals("com.android.settings")) continue;
+                    if (ownFor(ri.activityInfo.packageName) != null) continue; // the zetaOS app replaces it
                     App a = new App();
                     a.label = ri.loadLabel(pm).toString();
                     a.key = Search.fold(a.label);
