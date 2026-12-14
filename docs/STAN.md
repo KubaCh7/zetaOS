@@ -80,13 +80,16 @@ Repo w drzewie Androida użytkownika leży jako `~/zetaos/vendor/zetaos` (WSL2, 
   wariantów, osobna robota), ikony startowe tych aplikacji, Telefon (Dialer), Kalendarz (Etar),
   Galeria (brak definicji kolorów w jednym pliku), Aparat, Kalkulator. Układu ekranów overlay nie zmieni.
 
-- ZetaApps (`packages/ZetaApps`, wersja 138): własne aplikacje zetaOS w jednym APK: Zegar (alarmy z
-  usługą dzwonienia, minutnik, stoper), Galeria (siatka z MediaStore, przeglądarka zdjęć), Dyktafon
-  (nagrywanie, odtwarzanie). Styl z klocków ZetaPage (to samo szkło co Ustawienia), NIE jeszcze 1:1 z makiety
-  `docs/mockups/aplikacje-szklo.html`. Niesprawdzone na telefonie. install.sh daje im uprawnienia do zdjęć
-  i mikrofonu. Aplikacje systemowe Lineage zostają w telefonie obok.
-  Do zrobienia po kolei: Kalendarz, Pliki, Muzyka, Przeglądarka, Kontakty, Telefon (tylko nakładka na
-  dzwonienie, rola dialera osobno), Wiadomości (rola SMS to duży projekt), Aparat (duży projekt).
+- ZetaApps (`packages/ZetaApps`, wersja 140): własne aplikacje zetaOS w jednym APK, każda z ikoną w szufladzie:
+  Zegar (alarmy z usługą dzwonienia, minutnik, stoper), Galeria, Dyktafon, Kalendarz (miesiąc, wydarzenia z
+  CalendarContract, nowe przez edytor systemu), Pliki (wymaga zgody na wszystkie pliki, install.sh ją daje),
+  Muzyka (MediaStore, usługa w tle z powiadomieniem), Przeglądarka (WebView), Kontakty, Telefon (klawiatura
+  dzwoni przez ACTION_CALL, ostatnie, ulubione; rozmowami zajmuje się Android, nie jesteśmy domyślnym
+  dialerem), Wiadomości (czyta SMS-y i wysyła; nie jest domyślną aplikacją SMS, więc nowe wiadomości
+  odbiera i zapisuje Android), Aparat (Camera2: podgląd, zdjęcie do DCIM/Camera, przód/tył, bez wideo).
+  Styl z klocków ZetaPage (to samo szkło co Ustawienia), NIE jeszcze 1:1 z makiety
+  `docs/mockups/aplikacje-szklo.html`. NIEsprawdzone na telefonie. install.sh daje uprawnienia.
+  Aplikacje systemowe Lineage zostają w telefonie obok.
 
 ## Następne
 

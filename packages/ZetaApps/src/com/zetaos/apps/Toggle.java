@@ -106,7 +106,7 @@ final class Toggle extends View {
 
         r.set(left, cy - th / 2f + dp, left + tw, cy + th / 2f + dp);
         c.drawRoundRect(r, th / 2f, th / 2f, shade);
-        thumb.setColor(Ui.lerpColor(0xF2FFFFFF, Ui.Accent.ink, pc));
+        thumb.setColor(0xFFFFFFFF);
         r.offset(0, -dp);
         c.drawRoundRect(r, th / 2f, th / 2f, thumb);
         spec.setAlpha(38 + Math.round(64 * pc));

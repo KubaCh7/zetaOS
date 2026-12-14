@@ -54,4 +54,25 @@ public class AppsRenderTest {
         Bitmap b = shot(RecorderActivity.class, "recorder");
         assertTrue(Shot.detail(b, 0, 200, b.getWidth(), 900) > 8);
     }
+
+    @Test
+    public void everyOtherAppOpensAndDrawsItsPage() {
+        Class<?>[] pages = {CalendarActivity.class, FilesActivity.class, MusicActivity.class, ContactsActivity.class,
+            PhoneActivity.class, MessagesActivity.class};
+        String[] names = {"calendar", "files", "music", "contacts", "phone", "messages"};
+        for (int i = 0; i < pages.length; i++) {
+            @SuppressWarnings("unchecked")
+            Bitmap b = shot((Class<? extends Activity>) pages[i], "app_" + names[i]);
+            assertTrue(names[i] + " has content", Shot.detail(b, 0, 150, b.getWidth(), 900) > 6);
+        }
+        PhoneActivity.tab = 1;
+        shot(PhoneActivity.class, "app_phone_recent");
+        PhoneActivity.tab = 0;
+    }
+
+    @Test
+    public void browserAndCameraOpenWithoutCrashing() {
+        Robolectric.buildActivity(BrowserActivity.class).setup().get().finish();
+        Robolectric.buildActivity(CameraActivity.class).setup().get().finish();
+    }
 }

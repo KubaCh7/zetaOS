@@ -83,11 +83,11 @@ abstract class ZetaPage extends Activity {
         semi = Typeface.create(medium, 600, false);
         bold = Typeface.create(Typeface.create("zeta-headline", Typeface.BOLD), 700, false);
         Ui.Accent.load(Prefs.get(this)); // switches, sliders and segments follow the system style
-        getWindow().setBackgroundDrawable(Glass.page(this));
+        background();
         if (!Glass.ready()) {
             // First page in this process: the blurred wallpaper arrives a moment later.
             Glass.warm(this, false, () -> {
-                if (!isDestroyed()) getWindow().setBackgroundDrawable(Glass.page(this));
+                if (!isDestroyed()) background();
             });
         }
         getWindow().setStatusBarColor(0);
@@ -103,7 +103,20 @@ abstract class ZetaPage extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(px(16), px(12), px(16), px(40));
         scroll.addView(root);
-        setContentView(scroll);
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        overlay = new FrameLayout(this);
+        overlay.setFitsSystemWindows(true);
+        frame.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(frame);
+    }
+
+    /** Things that float over the page (a tab bar, a button), above the scrolling content. */
+    protected FrameLayout overlay;
+
+    /** The blurred wallpaper under a dark film, so the glass cards stand out like in the mockup. */
+    protected void background() {
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.LayerDrawable(new Drawable[] {Glass.page(this), new ColorDrawable(0xBD000000)}));
     }
 
     @Override
@@ -174,7 +187,13 @@ abstract class ZetaPage extends Activity {
     }
 
     /** Liquid glass card over the blurred wallpaper. */
-    Drawable glass(float r) { return Glass.panel(CARD, px(r)); }
+    Drawable glass(float r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x1CFFFFFF);
+        g.setCornerRadius(px(r));
+        g.setStroke(Math.max(1, px(1)), 0x14FFFFFF);
+        return g;
+    }
 
     GradientDrawable goldGrad(float r) {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {G1, G2});

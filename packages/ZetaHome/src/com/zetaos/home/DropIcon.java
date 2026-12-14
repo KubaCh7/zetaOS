@@ -161,6 +161,14 @@ final class DropIcon extends Drawable {
             if (cls.endsWith(".ClockActivity")) return R.drawable.ic_clock;
             if (cls.endsWith(".GalleryActivity")) return R.drawable.ic_gallery;
             if (cls.endsWith(".RecorderActivity")) return R.drawable.ic_mic;
+            if (cls.endsWith(".CalendarActivity")) return R.drawable.ic_calendar;
+            if (cls.endsWith(".FilesActivity")) return R.drawable.ic_files;
+            if (cls.endsWith(".MusicActivity")) return R.drawable.ic_music;
+            if (cls.endsWith(".BrowserActivity")) return R.drawable.ic_browser;
+            if (cls.endsWith(".ContactsActivity")) return R.drawable.ic_contacts;
+            if (cls.endsWith(".PhoneActivity")) return R.drawable.ic_phone;
+            if (cls.endsWith(".MessagesActivity")) return R.drawable.ic_messages;
+            if (cls.endsWith(".CameraActivity")) return R.drawable.ic_camera;
             return 0;
         }
         String p = pkg.toLowerCase(java.util.Locale.ROOT);

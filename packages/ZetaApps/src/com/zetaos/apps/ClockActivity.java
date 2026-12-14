@@ -3,6 +3,7 @@ package com.zetaos.apps;
 import android.app.AlertDialog;
 import android.app.TimePickerDialog;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -10,10 +11,12 @@ import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.Date;
 import java.util.List;
+import java.util.TimeZone;
 
-/** Zegar: alarms, timer and stopwatch in the zetaOS style. */
-public class ClockActivity extends ZetaPage {
+/** Zegar: alarms, world clock, timer and stopwatch in the zetaOS glass style. */
+public class ClockActivity extends AppPage {
     static int tab; // kept while the process lives, so coming back shows the same tab
     private SharedPreferences prefs;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -34,33 +37,49 @@ public class ClockActivity extends ZetaPage {
     private void build() {
         ui.removeCallbacks(ticker);
         root.removeAllViews();
-        header(null, L.t("Zegar", "Clock"));
-        LinearLayout g = group();
-        segRow(g, L.t("Tryb", "Mode"), new String[] {L.t("Alarm", "Alarm"), L.t("Minutnik", "Timer"), L.t("Stoper", "Stopwatch")}, tab,
+        Ux.title(this, L.t("Zegar", "Clock"), tab == 0 ? Ux.pill(this, R.drawable.g_plus, true, this::newAlarm) : null);
+        Ux.seg(this, new String[] {L.t("Alarm", "Alarm"), L.t("Świat", "World"), L.t("Minutnik", "Timer"), L.t("Stoper", "Stopwatch")}, tab,
                 i -> { tab = i; ui.postDelayed(this::build, 260); });
-        if (tab == 0) alarms(); else if (tab == 1) timer(); else stopwatch();
+        if (tab == 0) alarms(); else if (tab == 1) world(); else if (tab == 2) timer(); else stopwatch();
     }
 
     // ------------------------------------------------------------ alarms
 
     private void alarms() {
         List<Alarms.Alarm> list = Alarms.load(prefs);
-        long next = Alarms.soonest(list, System.currentTimeMillis());
-        TextView[] h = hero(R.drawable.g_clock, next < 0 ? L.t("Brak alarmów", "No alarms") : DateFormat.format("HH:mm", next).toString(),
-                next < 0 ? L.t("Dotknij +, żeby dodać", "Tap + to add one") : untilText(next - System.currentTimeMillis()));
-        section(L.t("Alarmy", "Alarms"));
-        LinearLayout g = group();
+        LinearLayout g = Ux.card(this);
         for (Alarms.Alarm a : list) addAlarmRow(g, a);
-        TextView add = linkRow(g, R.drawable.g_plus, L.t("Nowy alarm", "New alarm"), null, null, true, this::newAlarm);
+        if (list.isEmpty()) Ux.row(this, g, null, R.drawable.g_clock, L.t("Brak alarmów", "No alarms"), L.t("Dotknij +, żeby dodać", "Tap + to add one"), null, false);
+        long next = Alarms.soonest(list, System.currentTimeMillis());
+        if (next >= 0) {
+            LinearLayout n = new LinearLayout(this);
+            n.setGravity(Gravity.CENTER_VERTICAL);
+            n.setBackground(glass(22));
+            n.setPadding(px(16), px(16), px(16), px(16));
+            n.addView(glyph(R.drawable.g_clock, GOLD), new LinearLayout.LayoutParams(px(22), px(22)));
+            TextView t = text(L.t("Następny alarm ", "Next alarm ") + untilText(next - System.currentTimeMillis()), 14, GRAY, body);
+            t.setPadding(px(12), 0, 0, 0);
+            n.addView(t);
+            Ux.add(this, n);
+        }
     }
 
     private static String untilText(long ms) {
         long m = Math.max(0, ms / 60000), hh = m / 60, mm = m % 60;
-        return L.t("Za ", "In ") + (hh > 0 ? hh + L.t(" godz. ", " h ") : "") + mm + L.t(" min", " min");
+        return L.t("za ", "in ") + (hh > 0 ? hh + L.t(" godz. ", " h ") : "") + mm + L.t(" min", " min");
     }
 
     private void addAlarmRow(LinearLayout g, Alarms.Alarm a) {
-        LinearLayout r = row(g, R.drawable.g_clock, Alarms.time(a), Alarms.daysText(a.days) + (a.label.isEmpty() ? "" : " · " + a.label), a.on);
+        Ux.sep(this, g, 16);
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(px(16), px(14), px(16), px(14));
+        r.setBackground(press());
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(text(Alarms.time(a), 40, a.on ? Color.WHITE : GRAY, bold));
+        tx.addView(text(Alarms.daysText(a.days) + (a.label.isEmpty() ? "" : " · " + a.label), 13, GRAY, body));
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
         Toggle t = new Toggle(this, a.on);
         t.setOnClickListener(tv -> {
             t.set(!t.on);
@@ -84,6 +103,7 @@ public class ClockActivity extends ZetaPage {
                     }).setNegativeButton(L.t("Anuluj", "Cancel"), null).show();
             return true;
         });
+        g.addView(r, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void newAlarm() {
@@ -119,6 +139,32 @@ public class ClockActivity extends ZetaPage {
         }, a.hour, a.minute, DateFormat.is24HourFormat(this)).show();
     }
 
+    // ------------------------------------------------------------- world
+
+    private void world() {
+        String[][] cities = {{"Warszawa", "Europe/Warsaw"}, {"Londyn", "Europe/London"}, {"Nowy Jork", "America/New_York"},
+            {"Tokio", "Asia/Tokyo"}, {"Sydney", "Australia/Sydney"}};
+        LinearLayout g = Ux.card(this);
+        TimeZone here = TimeZone.getDefault();
+        for (String[] c : cities) {
+            TimeZone z = TimeZone.getTimeZone(c[1]);
+            int diff = (z.getOffset(System.currentTimeMillis()) - here.getOffset(System.currentTimeMillis())) / 3600000;
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT);
+            f.setTimeZone(z);
+            Ux.sep(this, g, 16);
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(px(16), px(14), px(16), px(14));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.addView(text(c[0], 17, Color.WHITE, medium));
+            tx.addView(text(diff == 0 ? L.t("Tu", "Here") : (diff > 0 ? "+" : "") + diff + L.t(" godz.", " h"), 13, GRAY, body));
+            r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+            r.addView(text(f.format(new Date()), 30, Color.WHITE, bold));
+            g.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        }
+    }
+
     // ------------------------------------------------------------- timer
 
     private static String clock(long ms) {
@@ -126,18 +172,40 @@ public class ClockActivity extends ZetaPage {
         return String.format(java.util.Locale.ROOT, "%02d:%02d", s / 60, s % 60);
     }
 
+    private TextView bigTime(String s, String cap) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        c.setPadding(0, px(30), 0, px(6));
+        TextView t = text(s, 64, Color.WHITE, bold);
+        t.setGravity(Gravity.CENTER);
+        c.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        TextView k = text(cap, 14, GOLD, medium);
+        k.setGravity(Gravity.CENTER);
+        c.addView(k, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(c, new LinearLayout.LayoutParams(-1, -2));
+        return t;
+    }
+
+    private void button(String label, boolean gold, Runnable r) {
+        TextView t = text(label, 16, gold ? INK : Color.WHITE, semi);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(gold ? goldGrad(25) : glass(25));
+        t.setOnClickListener(v -> r.run());
+        root.addView(t, Ux.lp(this, -1, px(50), 12));
+    }
+
     private void timer() {
-        TextView[] h = hero(R.drawable.g_timer, clock(timerRun ? timerEnd - System.currentTimeMillis() : timerLeft),
-                timerRun ? L.t("Odliczam…", "Counting down…") : L.t("Gotowy", "Ready"));
-        section(L.t("Minutnik", "Timer"));
-        LinearLayout g = group();
+        TextView big = bigTime(clock(timerRun ? timerEnd - System.currentTimeMillis() : timerLeft), timerRun ? L.t("Odliczam…", "Counting down…") : L.t("Gotowy", "Ready"));
         if (!timerRun) {
+            LinearLayout g = Ux.card(this);
+            g.addView(new android.view.View(this), new LinearLayout.LayoutParams(1, 1));
             Slider s = sliderRow(g, R.drawable.g_timer, L.t("Czas", "Duration"), timerLeft / 3600000f, (v, done) -> {
                 timerLeft = Math.max(30000L, Math.round(v * 60) * 60000L);
-                h[0].setText(clock(timerLeft));
+                big.setText(clock(timerLeft));
             });
         }
-        linkRow(g, R.drawable.g_clock, timerRun ? L.t("Zatrzymaj", "Stop") : L.t("Start", "Start"), null, null, true, () -> {
+        button(timerRun ? L.t("Zatrzymaj", "Stop") : L.t("Start", "Start"), true, () -> {
             if (timerRun) { timerLeft = Math.max(1000, timerEnd - System.currentTimeMillis()); timerRun = false; }
             else { timerEnd = System.currentTimeMillis() + timerLeft; timerRun = true; }
             build();
@@ -153,7 +221,7 @@ public class ClockActivity extends ZetaPage {
                         build();
                         return;
                     }
-                    h[0].setText(clock(left));
+                    big.setText(clock(left));
                     ui.postDelayed(this, 250);
                 }
             };
@@ -169,22 +237,17 @@ public class ClockActivity extends ZetaPage {
     }
 
     private void stopwatch() {
-        TextView[] h = hero(R.drawable.g_timer, sw(swAccum + (swRun ? System.currentTimeMillis() - swStart : 0)),
-                swRun ? L.t("Mierzę…", "Running…") : L.t("Zatrzymany", "Stopped"));
-        section(L.t("Stoper", "Stopwatch"));
-        LinearLayout g = group();
-        linkRow(g, R.drawable.g_clock, swRun ? L.t("Stop", "Stop") : L.t("Start", "Start"), null, null, true, () -> {
+        TextView big = bigTime(sw(swAccum + (swRun ? System.currentTimeMillis() - swStart : 0)), swRun ? L.t("Mierzę…", "Running…") : L.t("Zatrzymany", "Stopped"));
+        button(swRun ? L.t("Stop", "Stop") : L.t("Start", "Start"), true, () -> {
             if (swRun) { swAccum += System.currentTimeMillis() - swStart; swRun = false; }
             else { swStart = System.currentTimeMillis(); swRun = true; }
             build();
         });
-        linkRow(g, R.drawable.g_clock, L.t("Zeruj", "Reset"), null, null, false, () -> {
-            swRun = false; swAccum = 0; build();
-        });
+        button(L.t("Zeruj", "Reset"), false, () -> { swRun = false; swAccum = 0; build(); });
         if (swRun) {
             ticker = new Runnable() {
                 @Override public void run() {
-                    h[0].setText(sw(swAccum + System.currentTimeMillis() - swStart));
+                    big.setText(sw(swAccum + System.currentTimeMillis() - swStart));
                     ui.postDelayed(this, 33);
                 }
             };

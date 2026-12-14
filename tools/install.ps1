@@ -17,7 +17,8 @@ foreach ($n in @("ZetaDrop", "ZetaHome", "ZetaWalls", "ZetaApps")) {
 # Tapeta do szkla na ROM-ie sprzed poprawki, nasluch powiadomien dla kropli, ekran glowny od nowa.
 & adb shell pm grant com.zetaos.home android.permission.READ_EXTERNAL_STORAGE | Out-Null
 & adb shell pm grant com.zetaos.apps android.permission.READ_EXTERNAL_STORAGE | Out-Null
-& adb shell pm grant com.zetaos.apps android.permission.RECORD_AUDIO | Out-Null
+foreach ($p in @("RECORD_AUDIO", "READ_CALENDAR", "READ_CONTACTS", "CALL_PHONE", "READ_CALL_LOG", "READ_SMS", "SEND_SMS", "CAMERA")) { & adb shell pm grant com.zetaos.apps android.permission.$p | Out-Null }
+& adb shell appops set com.zetaos.apps MANAGE_EXTERNAL_STORAGE allow | Out-Null
 & adb shell cmd notification allow_listener com.zetaos.drop/com.zetaos.drop.NotifListener | Out-Null
 & adb shell am force-stop com.zetaos.home | Out-Null
 & adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME | Out-Null

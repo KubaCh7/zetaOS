@@ -79,8 +79,11 @@ podgląd i ustawienie na ekranie głównym, blokady albo obu (`WallpaperManager`
 
 ## Własne aplikacje (ZetaApps)
 
-`packages/ZetaApps`: Zegar, Galeria i Dyktafon w stylu zetaOS (jeden APK, trzy ikony w szufladzie).
-Alarmy dzwonią też po restarcie telefonu. `./tools/install.sh` daje im dostęp do zdjęć i mikrofonu.
+`packages/ZetaApps`: Zegar, Galeria, Dyktafon, Kalendarz, Pliki, Muzyka, Przeglądarka, Kontakty, Telefon,
+Wiadomości i Aparat w stylu zetaOS (jeden APK, jedenaście ikon w szufladzie).
+Alarmy dzwonią też po restarcie telefonu. `./tools/install.sh` daje im uprawnienia (zdjęcia, mikrofon,
+kontakty, kalendarz, SMS, kamera, wszystkie pliki). Telefon i Wiadomości nie zastępują systemowego
+dialera i aplikacji SMS: dzwonią i wysyłają, a odbieranie zostaje po stronie Androida.
 
 ## Panel zetaOS zamiast panelu Androida
 
