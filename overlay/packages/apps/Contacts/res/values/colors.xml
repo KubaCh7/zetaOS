@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zetaOS: black action bar instead of blue. -->
+<resources>
+    <color name="primary_color">#FF14110C</color>
+    <color name="primary_color_dark">#FF050506</color>
+    <color name="group_primary_color">#FF2A2620</color>
+    <color name="group_primary_color_dark">#FF14110C</color>
+</resources>

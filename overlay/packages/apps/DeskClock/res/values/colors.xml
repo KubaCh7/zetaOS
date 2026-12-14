@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zetaOS: gold accent instead of yellow. -->
+<resources>
+    <color name="accent_color">#FFE9C987</color>
+</resources>

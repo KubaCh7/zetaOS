@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zetaOS: black bar, dark gold accent instead of Lineage green. -->
+<resources>
+    <color name="primary_color">#FF14110C</color>
+    <color name="compose_message_send_color">#FF8A6420</color>
+    <color name="contact_list_alphabet_header">#FF8A6420</color>
+    <color name="audio_progress_bar_color">#FF8A6420</color>
+    <color name="fab_color">#FF8A6420</color>
+    <color name="unblock_item_text_color">#FF8A6420</color>
+    <color name="notification_accent_color">#FFE9C987</color>
+</resources>

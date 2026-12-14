@@ -73,6 +73,13 @@ Repo w drzewie Androida użytkownika leży jako `~/zetaos/vendor/zetaos` (WSL2, 
   `tools/apply_patches.sh` nakleja ją (też automatycznie z `vendorsetup.sh`). Sprawdzona tylko tym, że
   nakłada się na czysty plik z LineageOS 18.1. Wymaga pełnego builda (`mka bacon`) i flasha.
 
+- Wygląd aplikacji systemowych (overlay, wymaga pełnego builda, NIE sprawdzone): kolory (czarny pasek,
+  złoty akcent) w Wiadomościach, Kontaktach, Zegarze, Elevenie, Recorderze i Jelly; ikony strony
+  głównej Ustawień Androida w stylu zetaOS (15 glifów w kolorze akcentu). Nazwy sprawdza
+  `tests/static/overlays.py`. NIE zrobione: ikony paska stanu (poziomy sygnału i baterii to listy
+  wariantów, osobna robota), ikony startowe tych aplikacji, Telefon (Dialer), Kalendarz (Etar),
+  Galeria (brak definicji kolorów w jednym pliku), Aparat, Kalkulator. Układu ekranów overlay nie zmieni.
+
 ## Następne
 
 - Wyniki z telefonu: Etap 3 (panel, powiadomienia, blokada panelu Androida) i Etap 4 po flashu.
