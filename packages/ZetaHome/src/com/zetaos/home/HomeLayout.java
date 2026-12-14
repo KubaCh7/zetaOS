@@ -183,6 +183,19 @@ final class HomeLayout {
      * Puts a new app on the last page, or on a new page when that one is full.
      * Returns the page number it went to, or -1 when it is on the home screen already.
      */
+    /**
+     * Same, but the first page comes first: an empty cell there, or the room after its last icon,
+     * before the other pages. Returns 0 for the first page, else the page number, -1 if already there.
+     */
+    int add(String key, int firstCap, int pageCap) {
+        if (contains(key)) return -1;
+        for (int i = 0; i < first.size(); i++) {
+            if (first.get(i).isSpace()) { first.set(i, Item.app(key)); return 0; }
+        }
+        if (first.size() < Math.max(1, firstCap)) { first.add(Item.app(key)); return 0; }
+        return add(key, pageCap);
+    }
+
     int add(String key, int pageCap) {
         if (contains(key)) return -1;
         if (pages.isEmpty() || pages.get(pages.size() - 1).size() >= Math.max(1, pageCap)) pages.add(new ArrayList<>());

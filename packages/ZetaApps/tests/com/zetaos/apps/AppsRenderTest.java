@@ -65,9 +65,11 @@ public class AppsRenderTest {
             Bitmap b = shot((Class<? extends Activity>) pages[i], "app_" + names[i]);
             assertTrue(names[i] + " has content", Shot.detail(b, 0, 150, b.getWidth(), 900) > 6);
         }
-        PhoneActivity.tab = 1;
-        shot(PhoneActivity.class, "app_phone_recent");
-        PhoneActivity.tab = 0;
+        for (int t = 0; t < 5; t++) {
+            PhoneActivity.tab = t;
+            shot(PhoneActivity.class, "app_phone_tab" + t);
+        }
+        PhoneActivity.tab = PhoneActivity.FAV;
     }
 
     @Test

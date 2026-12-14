@@ -1439,9 +1439,9 @@ public class HomeActivity extends Activity {
         return 4 * rowsThatFit(h - card.getHeight() - Ui.u(28));
     }
 
-    /** Adds an app to the last page, or starts a new page when that one is full. */
+    /** Adds an app to the first page while it has room, then to the last page, or a new one when that is full. */
     private void addToHome(String component) {
-        int page = layout.add(component, pageCap());
+        int page = layout.add(component, firstCap(), pageCap());
         if (page < 0) {
             android.widget.Toast.makeText(this, L.t("Już jest na ekranie", "Already on home"),
                     android.widget.Toast.LENGTH_SHORT).show();

@@ -52,7 +52,7 @@ public class MockupRenderTest {
 
     @Test
     public void phoneMessagesContacts() {
-        PhoneActivity.tab = 0;
+        PhoneActivity.tab = PhoneActivity.KEYPAD;
         PhoneActivity.demoNumber = "+48 600 123 456";
         PhoneActivity.demoName = "Ola Nowak";
         shot(PhoneActivity.class, "01_telefon");

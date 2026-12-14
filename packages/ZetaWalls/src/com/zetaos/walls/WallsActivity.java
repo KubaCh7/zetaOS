@@ -159,10 +159,30 @@ public class WallsActivity extends Activity {
         });
     }
 
-    /** Wallpaper id at w x h; id 0 is whatever the system calls its default. */
+    /** The gold wallpaper of the mockup, shipped inside the app, cropped to fill w x h. Null if unreadable. */
+    private Bitmap gold(int w, int h) {
+        try (java.io.InputStream in = getAssets().open("gold.jpg")) {
+            Bitmap src = android.graphics.BitmapFactory.decodeStream(in);
+            if (src == null) return null;
+            float k = Math.max(w / (float) src.getWidth(), h / (float) src.getHeight());
+            Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bm);
+            c.translate((w - src.getWidth() * k) / 2f, (h - src.getHeight() * k) / 2f);
+            c.scale(k, k);
+            c.drawBitmap(src, 0, 0, new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+            src.recycle();
+            return bm;
+        } catch (java.io.IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Wallpaper id at w x h; id 0 is the gold one. */
     private Bitmap bitmap(int id, int w, int h) {
         if (id != Walls.DEFAULT) return Walls.render(id, w, h);
-        Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Bitmap bm = gold(w, h);
+        if (bm != null) return bm;
+        bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         try {
             Drawable d = WallpaperManager.getInstance(this).getBuiltInDrawable(w, h, true, 0.5f, 0.5f);
             if (d != null) {
@@ -262,15 +282,11 @@ public class WallsActivity extends Activity {
             String result;
             try {
                 WallpaperManager wm = WallpaperManager.getInstance(this);
-                if (id == Walls.DEFAULT) {
-                    wm.clear(which);
-                } else {
-                    int w = Math.max(screenW, wm.getDesiredMinimumWidth());
-                    int h = Math.max(screenH, wm.getDesiredMinimumHeight());
-                    Bitmap bm = Walls.render(id, w, h);
-                    wm.setBitmap(bm, null, true, which);
-                    bm.recycle();
-                }
+                int w = Math.max(screenW, wm.getDesiredMinimumWidth());
+                int h = Math.max(screenH, wm.getDesiredMinimumHeight());
+                Bitmap bm = bitmap(id, w, h);
+                wm.setBitmap(bm, null, true, which);
+                bm.recycle();
                 lastSet = id + ":" + where;
                 result = null;
             } catch (java.io.IOException | RuntimeException e) {

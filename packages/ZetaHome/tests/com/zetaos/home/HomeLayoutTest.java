@@ -272,4 +272,13 @@ public class HomeLayoutTest {
         for (List<Item> p : l.pages) for (Item it : p) if (!it.isSpace()) apps++;
         assertEquals(8, apps);
     }
+
+    @Test
+    public void addedAppsGoToTheFirstPageWhileItHasRoom() {
+        HomeLayout l = HomeLayout.load(null, "[]", null, false, new String[] {"slot:a"});
+        assertEquals(0, l.add("x/x", 8, 4));
+        assertEquals(2, l.first.size());
+        assertEquals(-1, l.add("x/x", 8, 4));
+        assertEquals(1, l.add("y/y", 2, 4)); // first page is full now: another page
+    }
 }

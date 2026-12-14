@@ -61,8 +61,8 @@ final class Segmented extends View {
 
     int selected() { return sel; }
 
-    /** Moves the pill to an option without calling the listener. */
-    void select(int i) { sel = i; invalidate(); }
+    /** Moves the pill (animated) to an option without calling the listener. */
+    void select(int i) { setSelected(i, true); }
 
     /** Moves the pill from outside (the setting changed elsewhere). -1 shows no pill. */
     void setSelected(int i, boolean animate) {

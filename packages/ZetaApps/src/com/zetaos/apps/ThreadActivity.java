@@ -28,13 +28,17 @@ public class ThreadActivity extends AppPage {
         if (!need(L.t("Zezwól na dostęp do wiadomości", "Allow access to messages"), Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS)) return;
         if (address == null) {
             to = box(L.t("Do (numer)", "To (number)"));
+            to.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+            to.setSingleLine(true);
+            to.requestFocus();
             root.addView(to, new LinearLayout.LayoutParams(-1, px(48)));
         }
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         root.addView(list, fill());
         input = box(L.t("Napisz wiadomość", "Write a message"));
-        input.setSingleLine(false);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
         input.setMaxLines(4);
         LinearLayout send = new LinearLayout(this);
         send.setGravity(Gravity.CENTER_VERTICAL);
@@ -47,9 +51,11 @@ public class ThreadActivity extends AppPage {
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-2, -2);
         gl.leftMargin = px(8);
         send.addView(go, gl);
-        LinearLayout.LayoutParams sl = fill();
-        sl.topMargin = px(14);
-        root.addView(send, sl);
+        // Pinned to the bottom of the window, so it rides on top of the system keyboard.
+        send.setPadding(px(16), px(10), px(16), px(10));
+        send.setBackgroundColor(0xF2000000);
+        overlay.addView(send, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        root.setPadding(root.getPaddingLeft(), root.getPaddingTop(), root.getPaddingRight(), px(96));
         load();
     }
 
